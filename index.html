@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>カレーログ - スパイス食べ歩き記録管理 (IndexedDB版)</title>
+    <title>カレーログ - Googleスプレッドシート・ドライブ自動同期対応</title>
     <!-- Tailwind CSS (CDN) -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Inter & Noto Sans JP -->
@@ -77,31 +77,47 @@
 
     <!-- ヘッダー -->
     <header class="sticky top-0 z-30 bg-[#FFF8EB]/95 backdrop-blur-md border-b border-[#E8DCCB] shadow-sm">
-        <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <!-- ブランドロゴ -->
-            <div class="flex items-center gap-2.5 cursor-pointer" onclick="switchTab('list')">
-                <span class="text-3xl leading-none select-none" aria-hidden="true">🍛</span>
-                <div>
-                    <div class="flex items-center gap-2">
-                        <h1 class="text-xl font-black tracking-tight text-[#2D241E] leading-none">カレーログ</h1>
-                        <span id="total-count-badge" class="bg-amber-100 text-amber-800 border border-amber-300 text-xs font-extrabold px-2.5 py-0.5 rounded-full">0件</span>
+        <div class="max-w-6xl mx-auto px-4 py-3 flex flex-col gap-3">
+            <!-- 上段: ブランドロゴ ＆ 同期ボタン -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 cursor-pointer" onclick="switchTab('list')">
+                    <span class="text-3xl leading-none select-none" aria-hidden="true">🍛</span>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="text-xl font-black tracking-tight text-[#2D241E] leading-none">カレーログ</h1>
+                            <span id="total-count-badge" class="bg-amber-100 text-amber-800 border border-amber-300 text-xs font-extrabold px-2.5 py-0.5 rounded-full">0件</span>
+                        </div>
+                        <p class="text-[11px] font-bold text-emerald-700 mt-0.5">Googleスプレッドシート・ドライブ自動同期対応</p>
                     </div>
-                    <p class="text-[11px] font-semibold text-[#6B5E53] mt-0.5">大容量 IndexedDB 版・写真自動抽出対応</p>
+                </div>
+
+                <!-- 同期アクションボタン -->
+                <div class="flex items-center gap-2">
+                    <button id="sync-now-btn" onclick="syncFromGAS(false)" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs sm:text-sm font-bold px-3 py-2 rounded-xl shadow-sm transition whitespace-nowrap">
+                        <span>☁️</span>
+                        <span>同期</span>
+                    </button>
+                    <button onclick="openSyncModal()" class="inline-flex items-center gap-1.5 bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 active:scale-95 text-xs sm:text-sm font-bold px-3 py-2 rounded-xl shadow-sm transition whitespace-nowrap">
+                        <span>⚙️</span>
+                        <span>同期設定</span>
+                    </button>
                 </div>
             </div>
 
-            <!-- ナビゲーション -->
-            <nav class="flex items-center gap-1.5 overflow-x-auto pb-0.5" aria-label="メインナビゲーション">
-                <button id="tab-list" onclick="switchTab('list')" class="tab-btn px-3 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition bg-amber-100 text-amber-800">
-                    📋 一覧・検索
-                </button>
-                <button id="tab-import" onclick="switchTab('import')" class="tab-btn px-3 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition text-[#6B5E53] hover:bg-amber-50 hover:text-[#2D241E]">
-                    📥 取込 (PDF / テキスト)
-                </button>
-                <button id="tab-stats" onclick="switchTab('stats')" class="tab-btn px-3 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition text-[#6B5E53] hover:bg-amber-50 hover:text-[#2D241E]">
-                    📊 統計・ランキング
-                </button>
-                <button onclick="openFormModal()" class="ml-1 inline-flex items-center gap-1 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-sm font-bold px-3.5 py-2 rounded-xl shadow-sm transition whitespace-nowrap">
+            <!-- 下段: ナビゲーションタブ ＆ 新規記録 -->
+            <nav class="flex items-center justify-between gap-2 overflow-x-auto pb-0.5" aria-label="メインナビゲーション">
+                <div class="flex items-center gap-1.5">
+                    <button id="tab-list" onclick="switchTab('list')" class="tab-btn px-3 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition bg-amber-100 text-amber-800">
+                        📋 一覧・検索
+                    </button>
+                    <button id="tab-import" onclick="switchTab('import')" class="tab-btn px-3 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition text-[#6B5E53] hover:bg-amber-50 hover:text-[#2D241E]">
+                        📥 取込 (PDF / テキスト)
+                    </button>
+                    <button id="tab-stats" onclick="switchTab('stats')" class="tab-btn px-3 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition text-[#6B5E53] hover:bg-amber-50 hover:text-[#2D241E]">
+                        📊 統計・ランキング
+                    </button>
+                </div>
+                <button onclick="openFormModal()" class="inline-flex items-center gap-1 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-sm font-bold px-3.5 py-2 rounded-xl shadow-sm transition whitespace-nowrap shrink-0">
                     ＋ 新規記録
                 </button>
             </nav>
@@ -155,7 +171,7 @@
 
                 <div class="mt-3 pt-3 border-t border-dashed border-[#E8DCCB] flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#6B5E53]">
                     <span id="result-summary">表示中: 0件</span>
-                    <span>※通算番号（#1, #2...）は日付の古い順に自動計算されます</span>
+                    <span id="sync-status-text" class="text-emerald-700 font-bold">ローカル保存モード（⚙️ 同期設定でクラウド連携）</span>
                 </div>
             </div>
 
@@ -178,15 +194,15 @@
             <div class="bg-white border border-[#E8DCCB] rounded-2xl p-5 shadow-sm">
                 <h2 class="text-lg font-black text-[#2D241E] mb-1">📥 取込 (PDF直接読み込み ＋ 写真自動抽出 / テキスト)</h2>
                 <p class="text-sm text-[#6B5E53] mb-4">
-                    PDFファイルをドロップまたは選択すると、全ページから<strong>テキストと埋め込み写真の両方を自動抽出</strong>して紐づけます。店名末尾の丸数字（②、⑨など）は自動で除去されます。
+                    PDFファイルをドロップまたは選択（複数可）すると、全ページから<strong>テキストと埋め込み写真の両方を自動抽出</strong>して紐づけます。店名末尾の丸数字（②、⑨など）は自動で除去されます。
                 </p>
 
                 <!-- PDFドロップゾーン -->
                 <div id="pdf-drop-zone" onclick="document.getElementById('pdf-file-input').click()" class="border-2 border-dashed border-amber-400 bg-[#FFF8EB] hover:bg-amber-50 rounded-2xl py-8 px-4 text-center cursor-pointer transition">
                     <div class="text-4xl mb-2">📄📸</div>
                     <div class="font-extrabold text-amber-800 text-sm sm:text-base">PDFファイルをドラッグ＆ドロップ、またはクリックして選択</div>
-                    <div class="text-xs text-[#6B5E53] mt-1">複数ページのPDFからテキスト・写真を同時に抽出し、長辺800px以下に圧縮します</div>
-                    <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" class="hidden">
+                    <div class="text-xs text-[#6B5E53] mt-1">複数PDF同時選択OK・写真（幅/高さ120px以上）を自動抽出して長辺800px以下に圧縮</div>
+                    <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" multiple class="hidden">
                 </div>
 
                 <!-- プログレスバー -->
@@ -283,7 +299,7 @@
             <div class="bg-white border border-[#E8DCCB] rounded-2xl p-5 shadow-sm">
                 <h2 class="text-base font-black text-[#2D241E] mb-1">💾 データバックアップ・復元（JSON / 写真データ込み）</h2>
                 <p class="text-sm text-[#6B5E53] mb-4">
-                    IndexedDBに保存されている全記録（写真含む）をJSONファイルとして書き出し・復元できます。
+                    ローカル（IndexedDB）に保存されている全記録（写真含む）をJSONファイルとして書き出し・復元できます。
                 </p>
                 <div class="flex flex-wrap gap-3">
                     <button onclick="exportJSON()" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm transition">
@@ -301,8 +317,53 @@
 
     <!-- フッター -->
     <footer class="mt-auto border-t border-[#E8DCCB] py-4 px-4 text-center text-xs text-[#6B5E53]">
-        カレーログ管理アプリ — 全データはブラウザ内蔵の無料データベース（IndexedDB: CurryLogDB）に保存されます
+        カレーログ管理アプリ — Googleスプレッドシート・ドライブ自動同期対応（ローカルキャッシュ: IndexedDB CurryLogDB）
     </footer>
+
+    <!-- ⚙️ GAS同期設定モーダル -->
+    <div id="sync-modal" class="hidden fixed inset-0 z-50 bg-[#2D241E]/60 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeSyncModal()">
+        <div class="bg-[#FFF8EB] border border-[#E8DCCB] rounded-3xl w-full max-w-lg shadow-2xl animate-fade-in overflow-hidden">
+            <div class="px-5 py-4 border-b border-[#E8DCCB] flex items-center justify-between">
+                <h2 class="text-lg font-black text-[#2D241E]">⚙️ Googleスプレッドシート同期設定</h2>
+                <button onclick="closeSyncModal()" class="text-[#6B5E53] hover:text-[#2D241E] hover:bg-[#EFE7DC] text-2xl leading-none w-8 h-8 rounded-full flex items-center justify-center transition">×</button>
+            </div>
+            <div class="p-5 space-y-4">
+                <p class="text-xs sm:text-sm text-[#6B5E53] leading-relaxed">
+                    Google Apps Script（GAS）でデプロイした<strong>ウェブアプリURL</strong>を設定すると、PC・スマホ間でテキストと写真（Googleドライブ保存）が自動同期されます。
+                </p>
+
+                <div>
+                    <label for="gas-url-input" class="block text-xs font-extrabold text-[#6B5E53] mb-1.5">Google Apps Script ウェブアプリURL</label>
+                    <input
+                        type="url"
+                        id="gas-url-input"
+                        placeholder="発行されたウェブアプリURLを貼り付け"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DCCB] bg-white text-sm text-[#2D241E] focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 transition"
+                    >
+                    <p class="text-[11px] text-[#6B5E53] mt-1">※ <code>https://script.google.com/macros/s/.../exec</code> の形式です。</p>
+                </div>
+
+                <div class="bg-white border border-[#E8DCCB] rounded-xl p-3 text-xs text-[#6B5E53]">
+                    <div class="font-bold text-[#2D241E] mb-1">現在の接続状態</div>
+                    <div id="modal-sync-status" class="font-semibold text-emerald-700">未設定（ローカルIndexedDBのみ使用中）</div>
+                </div>
+
+                <div class="flex flex-wrap justify-between gap-2 pt-2">
+                    <button type="button" onclick="clearGasUrl()" class="bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold px-3.5 py-2 rounded-xl transition">
+                        URLをクリア
+                    </button>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="closeSyncModal()" class="bg-[#EFE7DC] hover:bg-[#E2D6C5] text-[#2D241E] text-sm font-bold px-4 py-2 rounded-xl transition">
+                            閉じる
+                        </button>
+                        <button type="button" onclick="saveGasUrlAndSync()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-sm font-bold px-4 py-2 rounded-xl shadow-sm transition">
+                            接続テスト＆今すぐ同期
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- 新規登録・編集モーダル -->
     <div id="form-modal" class="hidden fixed inset-0 z-50 bg-[#2D241E]/60 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeFormModal()">
@@ -394,11 +455,12 @@
 
     <script>
         // ============================================================
-        // IndexedDB 設定 (DB名: CurryLogDB, ストア名: logs)
+        // IndexedDB & GAS 同期設定
         // ============================================================
         const DB_NAME = 'CurryLogDB';
         const DB_VERSION = 1;
         const STORE_NAME = 'logs';
+        const GAS_URL_KEY = 'curryLogGasUrl';
         let dbInstance = null;
 
         // PDF.js Worker設定
@@ -406,65 +468,10 @@
             pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
         }
 
-        // カレーログ1〜5.pdfから抜粋した代表的な初期データ（訪問回数表記なし）
+        // 指定された初期サンプルデータ6件（訪問回数表記なし）
         const INITIAL_DATA = [
             {
                 id: 'seed-1',
-                date: '2017-04-18',
-                shop: 'Columbia8',
-                area: '上本町',
-                menu: 'キーマカレー+アイスコーヒー',
-                rating: 4.0,
-                note: 'カレーログ第1店目。家近に3月オープンの名店。シシトウの苦味やセットのグレープフルーツの苦味でスパイスの味が惹き立つらしい。カレーのイメージが完全に変わった!',
-                image: null,
-                createdAt: 1001
-            },
-            {
-                id: 'seed-2',
-                date: '2017-09-05',
-                shop: 'カシミール',
-                area: '北浜',
-                menu: 'ミックスA(マトン/玄米)',
-                rating: 5.0,
-                note: '一口運ぶと脳天を揺さぶられる衝撃、スパイス半端ない。圧倒的な個性、力強さ、王者を彷彿とさせる風格、さすがとしか言いようが無い。',
-                image: null,
-                createdAt: 1002
-            },
-            {
-                id: 'seed-3',
-                date: '2018-02-26',
-                shop: 'カレー屋バンバン',
-                area: '難波',
-                menu: 'カレープレート+軟骨キーマ+卵',
-                rating: 5.0,
-                note: '手抜きのない盛り付けと絶妙なスパイス、旨みを感じるカレー、軟骨キーマの食感、五感全てが刺激され、全体に満足度高い。',
-                image: null,
-                createdAt: 1003
-            },
-            {
-                id: 'seed-4',
-                date: '2019-04-01',
-                shop: 'アララギ',
-                area: '谷町六丁目',
-                menu: 'あいがけ3種(マトンキーマ、豆豚肉キーマ、エビトマトカレー)',
-                rating: 4.0,
-                note: '久しぶりのアララギ! おばちゃんが復活してた。変わらず安定の旨さ。マトンがちょっと辛くなったか? 臭旨い!',
-                image: null,
-                createdAt: 1004
-            },
-            {
-                id: 'seed-5',
-                date: '2019-04-04',
-                shop: 'ダイヤモンドビリヤニ',
-                area: '中津',
-                menu: 'チキンビリヤニ、ビール',
-                rating: 4.5,
-                note: '久しぶりのビリヤニはやっぱり絶品。緑のジャムみたいのはミント何とか。副菜少ないからトッピングで増やして欲しい。',
-                image: null,
-                createdAt: 1005
-            },
-            {
-                id: 'seed-6',
                 date: '2019-04-17',
                 shop: 'カレー屋バンバン',
                 area: '難波',
@@ -472,43 +479,10 @@
                 rating: 5.0,
                 note: 'アサリの出汁や軟骨の歯応え、根菜やレーズン、アチャール、全てに尋常ではない熱量を感じる。舌も心も大満足、文句無しの5点!!',
                 image: null,
-                createdAt: 1006
+                createdAt: 1001
             },
             {
-                id: 'seed-7',
-                date: '2019-05-22',
-                shop: '旧ヤム邸',
-                area: '谷町六丁目',
-                menu: 'スペシャルミックスカレー+おんたま+チーズ',
-                rating: 4.5,
-                note: 'カレーを食べれば食べるほど、旧ヤムの凄さを思い知らされる。材料の種類の多さ、手間、見た目、味とどれを取っても一流。',
-                image: null,
-                createdAt: 1007
-            },
-            {
-                id: 'seed-8',
-                date: '2019-06-03',
-                shop: 'Soma',
-                area: '中津',
-                menu: 'チキンキーマとトマトカレーと肉のカレー(マトン)',
-                rating: 4.5,
-                note: 'スパイスの粒々が口を攻めるが、辛さは強くなく、優しい余韻で落ち着く。間違いなく大阪スパイスカレーの一つの完成形である。',
-                image: null,
-                createdAt: 1008
-            },
-            {
-                id: 'seed-9',
-                date: '2019-06-20',
-                shop: 'エリックサウス',
-                area: '東京',
-                menu: 'エリックミールズ',
-                rating: 4.5,
-                note: '大好きなエリックサウス! チキンキーマとマトン選択。特にマトンがジューシーで旨い。副菜も全て抜かりなし。大満足!',
-                image: null,
-                createdAt: 1009
-            },
-            {
-                id: 'seed-10',
+                id: 'seed-2',
                 date: '2019-07-05',
                 shop: 'ダイヤモンドビリヤニ',
                 area: '中津',
@@ -516,54 +490,10 @@
                 rating: 5.0,
                 note: '復活の海老! やっぱり海老はコクとバターの円やかさが合わさって最高。定番にしてほしい。文句なし、5点!',
                 image: null,
-                createdAt: 1010
+                createdAt: 1002
             },
             {
-                id: 'seed-11',
-                date: '2019-08-28',
-                shop: 'アーユルベイブカレー',
-                area: '北新地',
-                menu: '全部のせ',
-                rating: 5.0,
-                note: '久しぶりに最高の店に出会えた! ヤム邸かそれ以上の作り込み。どれも拘りに満ちていて旨いのに1100円はあまりに安い。',
-                image: null,
-                createdAt: 1011
-            },
-            {
-                id: 'seed-12',
-                date: '2019-11-03',
-                shop: 'バガワーンカレー',
-                area: '難波',
-                menu: '三種あいがけ',
-                rating: 5.0,
-                note: '休日限定の難波の間借りカレー。一品一品のクオリティが半端ない、新しい刺激的な味。最強のお店の一つとなった!',
-                image: null,
-                createdAt: 1012
-            },
-            {
-                id: 'seed-13',
-                date: '2020-03-22',
-                shop: 'シンズキッチン',
-                area: '日本橋',
-                menu: 'マトンビリヤニ+マンゴーラッシー',
-                rating: 4.5,
-                note: 'コロナのために学校休校でなかなか一人外食できなかったので待望のビリヤニ! 間違い無く旨い辛い。',
-                image: null,
-                createdAt: 1013
-            },
-            {
-                id: 'seed-14',
-                date: '2021-08-25',
-                shop: 'パオーン・ザ・カリー',
-                area: '都島',
-                menu: 'ラムキーマ+ハラミトッピング',
-                rating: 5.0,
-                note: 'ラムとハラミがジューシーで食べ応え抜群。スパイス、ハーブが絶妙。度肝を抜かれた最高の逸品。',
-                image: null,
-                createdAt: 1014
-            },
-            {
-                id: 'seed-15',
+                id: 'seed-3',
                 date: '2025-02-09',
                 shop: 'Indigo restaurant',
                 area: 'ジョードプル',
@@ -571,10 +501,10 @@
                 rating: 5.0,
                 note: '白いシチューのような見た目で、ジューシーなマトン、濃厚なホワイトソースでいままで食べたカレーのなかでも最上級においしかった。',
                 image: null,
-                createdAt: 1015
+                createdAt: 1003
             },
             {
-                id: 'seed-16',
+                id: 'seed-4',
                 date: '2026-04-13',
                 shop: 'ピッコロカリー',
                 area: '難波',
@@ -582,10 +512,10 @@
                 rating: 3.5,
                 note: '安定のピッコロ。シーフードが好きなのだが難波では無いみたい。ビーフは肉塊がけっこう大きくホロホロまで煮込まれていてグッド。',
                 image: null,
-                createdAt: 1016
+                createdAt: 1004
             },
             {
-                id: 'seed-17',
+                id: 'seed-5',
                 date: '2026-06-13',
                 shop: 'ダイヤモンドビリヤニ',
                 area: '中津',
@@ -593,10 +523,10 @@
                 rating: 5.0,
                 note: '久し振りのダイヤモンドビリヤニは相変わらず混んでいた。いつもよりお米がべちゃっとしていたが牡蠣の旨味は素晴らしかった。',
                 image: null,
-                createdAt: 1017
+                createdAt: 1005
             },
             {
-                id: 'seed-18',
+                id: 'seed-6',
                 date: '2026-06-19',
                 shop: 'Solti Momo',
                 area: '神戸三宮',
@@ -604,7 +534,7 @@
                 rating: 4.0,
                 note: '現地み溢れるネパール料理屋で雰囲気含めて良かった。副菜はバリエーション豊かでおいしかった。モモも皮がモチモチしていて好み。',
                 image: null,
-                createdAt: 1018
+                createdAt: 1006
             }
         ];
 
@@ -691,18 +621,144 @@
         }
 
         // ============================================================
+        // GAS 連携・同期処理
+        // ============================================================
+        function getGasUrl() {
+            return (localStorage.getItem(GAS_URL_KEY) || '').trim();
+        }
+
+        function updateSyncStatusUI() {
+            const url = getGasUrl();
+            const statusText = document.getElementById('sync-status-text');
+            const modalStatus = document.getElementById('modal-sync-status');
+            if (url) {
+                if (statusText) statusText.textContent = '☁️ Googleスプレッドシート連携中';
+                if (modalStatus) modalStatus.textContent = `接続先設定済み（${url.slice(0, 42)}...）`;
+            } else {
+                if (statusText) statusText.textContent = 'ローカル保存モード（⚙️ 同期設定でクラウド連携）';
+                if (modalStatus) modalStatus.textContent = '未設定（ローカルIndexedDBのみ使用中）';
+            }
+        }
+
+        function openSyncModal() {
+            document.getElementById('gas-url-input').value = getGasUrl();
+            updateSyncStatusUI();
+            document.getElementById('sync-modal').classList.remove('hidden');
+        }
+
+        function closeSyncModal() {
+            document.getElementById('sync-modal').classList.add('hidden');
+        }
+
+        function clearGasUrl() {
+            localStorage.removeItem(GAS_URL_KEY);
+            document.getElementById('gas-url-input').value = '';
+            updateSyncStatusUI();
+            showToast('同期URLをクリアしました', 'ℹ️');
+        }
+
+        async function saveGasUrlAndSync() {
+            const url = document.getElementById('gas-url-input').value.trim();
+            if (!url) {
+                showToast('ウェブアプリURLを入力してください', '⚠️');
+                return;
+            }
+            localStorage.setItem(GAS_URL_KEY, url);
+            updateSyncStatusUI();
+            const ok = await syncFromGAS(false);
+            if (ok) closeSyncModal();
+        }
+
+        // GASから全件取得してIndexedDBに同期（GET）
+        async function syncFromGAS(silent = false) {
+            const url = getGasUrl();
+            if (!url) {
+                if (!silent) {
+                    showToast('先に「⚙️ 同期設定」でGAS URLを設定してください', '⚠️');
+                    openSyncModal();
+                }
+                return false;
+            }
+
+            if (!silent) showToast('スプレッドシートと同期中...', '☁️');
+
+            try {
+                const res = await fetch(url, { method: 'GET' });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (data.status !== 'ok' || !Array.isArray(data.logs)) {
+                    throw new Error(data.message || 'レスポンス形式が不正です');
+                }
+
+                // GAS側のデータを正規化（note/comment, image/photo 両対応）
+                const normalized = data.logs.map((r, i) => ({
+                    id: String(r.id || `gas-${Date.now()}-${i}`),
+                    date: normalizeDate(r.date || ''),
+                    shop: cleanShopName(r.shop || ''),
+                    area: String(r.area || ''),
+                    menu: String(r.menu || ''),
+                    rating: Number(r.rating) || 3.5,
+                    note: String(r.comment !== undefined ? r.comment : (r.note || '')),
+                    image: r.photo || r.image || null,
+                    createdAt: r.createdAt || (Date.parse(r.updatedAt) || i)
+                }));
+
+                await dbClearAndBulkPut(normalized);
+                records = normalized;
+                refreshAll();
+                if (!silent) showToast(`同期完了！${records.length}件を読み込みました`, '✅');
+                return true;
+            } catch (err) {
+                console.error('GAS Sync Error:', err);
+                if (!silent) showToast('同期に失敗しました。URLと公開設定を確認してください。', '⚠️');
+                return false;
+            }
+        }
+
+        // GASへバックグラウンドPOST送信（CORSプリフライト回避のため text/plain）
+        async function postToGAS(payload) {
+            const url = getGasUrl();
+            if (!url) return;
+            try {
+                await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+            } catch (err) {
+                console.warn('GAS POSTエラー（ローカルには保存済み）:', err);
+            }
+        }
+
+        // ============================================================
         // 初期化
         // ============================================================
         document.addEventListener('DOMContentLoaded', async () => {
             bindEvents();
+            updateSyncStatusUI();
+
             try {
                 let data = await dbGetAll();
-                if (data.length === 0) {
-                    await dbBulkPut(INITIAL_DATA);
-                    data = [...INITIAL_DATA];
+                const hasGas = Boolean(getGasUrl());
+
+                if (hasGas) {
+                    // GAS設定済みの場合はまずローカルを表示し、続けてバックグラウンドで同期
+                    records = data;
+                    refreshAll();
+                    const synced = await syncFromGAS(true);
+                    if (!synced && records.length === 0) {
+                        await dbBulkPut(INITIAL_DATA);
+                        records = [...INITIAL_DATA];
+                        refreshAll();
+                    }
+                } else {
+                    if (data.length === 0) {
+                        await dbBulkPut(INITIAL_DATA);
+                        data = [...INITIAL_DATA];
+                    }
+                    records = data;
+                    refreshAll();
                 }
-                records = data;
-                refreshAll();
             } catch (err) {
                 console.error('IndexedDB Error:', err);
                 showToast('IndexedDBの初期化に失敗しました', '⚠️');
@@ -719,10 +775,10 @@
             document.getElementById('filter-rating').addEventListener('change', renderList);
             document.getElementById('sort-by').addEventListener('change', renderList);
 
-            // PDFファイル選択
+            // PDFファイル選択（複数選択対応）
             document.getElementById('pdf-file-input').addEventListener('change', (e) => {
-                const file = e.target.files[0];
-                if (file) handlePdfFileWithImages(file);
+                const files = Array.from(e.target.files || []);
+                if (files.length > 0) handleMultiplePdfFiles(files);
                 e.target.value = '';
             });
 
@@ -736,21 +792,23 @@
             dropZone.addEventListener('drop', (e) => {
                 e.preventDefault();
                 dropZone.classList.remove('drop-zone-active');
-                const file = e.dataTransfer.files[0];
-                if (file && (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'))) {
-                    handlePdfFileWithImages(file);
+                const files = Array.from(e.dataTransfer.files || []).filter(
+                    f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+                );
+                if (files.length > 0) {
+                    handleMultiplePdfFiles(files);
                 } else {
                     showToast('PDFファイルを選択してください', '⚠️');
                 }
             });
         }
 
-        // 日付の古い順（同日は登録順）で自動通算番号 #1, #2... を付与
+        // 日付の古い順（同日はid順）で自動通算番号 #1, #2... を付与
         function getNumberedRecords() {
             const sortedAsc = [...records].sort((a, b) => {
                 const d = (a.date || '').localeCompare(b.date || '');
                 if (d !== 0) return d;
-                return (a.createdAt || 0) - (b.createdAt || 0);
+                return String(a.id || '').localeCompare(String(b.id || ''));
             });
             return sortedAsc.map((rec, idx) => ({ ...rec, autoNo: idx + 1 }));
         }
@@ -845,7 +903,7 @@
                 <article class="bg-white border border-[#E8DCCB] rounded-2xl overflow-hidden shadow-sm hover:shadow-md hover:border-amber-400 transition flex flex-col">
                     ${r.image ? `
                         <div class="relative h-44 bg-[#FFF8EB] overflow-hidden cursor-pointer group" onclick="openLightbox('${escapeHtml(r.id)}')">
-                            <img src="${r.image}" alt="${escapeHtml(r.shop)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                            <img src="${escapeHtml(r.image)}" alt="${escapeHtml(r.shop)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
                             <span class="absolute right-2 bottom-2 bg-[#2D241E]/75 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">🔍 拡大</span>
                         </div>
                     ` : ''}
@@ -1112,9 +1170,24 @@
                 refreshAll();
                 closeFormModal();
                 showToast(editId ? '記録を更新しました' : '新しいカレーを記録しました！', '🍛');
+
+                // GASへバックグラウンド送信
+                postToGAS({
+                    action: editId ? 'update' : 'add',
+                    item: {
+                        id: target.id,
+                        date: target.date,
+                        shop: target.shop,
+                        area: target.area,
+                        menu: target.menu,
+                        rating: target.rating,
+                        comment: target.note,
+                        photo: target.image
+                    }
+                });
             } catch (err) {
                 console.error(err);
-                showToast('IndexedDBへの保存に失敗しました', '⚠️');
+                showToast('保存に失敗しました', '⚠️');
             }
         }
 
@@ -1124,6 +1197,9 @@
                 records = records.filter(r => r.id !== id);
                 refreshAll();
                 showToast('記録を削除し、通算番号を再計算しました', '🗑');
+
+                // GASへバックグラウンド送信
+                postToGAS({ action: 'delete', id });
             } catch (err) {
                 showToast('削除に失敗しました', '⚠️');
             }
@@ -1143,9 +1219,9 @@
         }
 
         // ============================================================
-        // PDF直接読み込み ＋ テキスト＆画像（写真）自動抽出
+        // PDF直接読み込み（複数対応）＋ テキスト＆画像（写真）自動抽出
         // ============================================================
-        async function handlePdfFileWithImages(file) {
+        async function handleMultiplePdfFiles(files) {
             if (!window.pdfjsLib) {
                 showToast('PDF.jsの読み込みに失敗しました。ネット接続を確認してください。', '⚠️');
                 return;
@@ -1157,80 +1233,81 @@
             const progressFill = document.getElementById('pdf-progress-fill');
 
             progressWrap.classList.remove('hidden');
-            progressText.textContent = `「${file.name}」を開いています...`;
             progressPct.textContent = '0%';
             progressFill.style.width = '0%';
 
+            const headerRegex = /^(\d+)\)\s*(\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2})\s+(.+)$/;
+            const allExtractedEntries = [];
+            const allLines = [];
+            let totalPhotos = 0;
+
             try {
-                const arrayBuffer = await file.arrayBuffer();
-                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-                const totalPages = pdf.numPages;
+                for (let fIdx = 0; fIdx < files.length; fIdx++) {
+                    const file = files[fIdx];
+                    progressText.textContent = `(${fIdx + 1}/${files.length}) 「${file.name}」を開いています...`;
 
-                const headerRegex = /^(\d+)\)\s*(\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2})\s+(.+)$/;
-                const extractedEntries = [];
-                const allLines = [];
-                let currentEntry = null;
-                let extractedPhotoCount = 0;
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                    const totalPages = pdf.numPages;
+                    let currentEntry = null;
 
-                for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
-                    const page = await pdf.getPage(pageNum);
+                    for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+                        const page = await pdf.getPage(pageNum);
 
-                    // 1. テキスト抽出
-                    const textContent = await page.getTextContent();
-                    const pageLines = groupTextItemsByLine(textContent.items);
-                    let firstEntryOnPage = null;
+                        // テキスト抽出
+                        const textContent = await page.getTextContent();
+                        const pageLines = groupTextItemsByLine(textContent.items);
+                        let firstEntryOnPage = null;
 
-                    for (const line of pageLines) {
-                        allLines.push(line);
-                        const match = line.match(headerRegex);
-                        if (match) {
-                            if (currentEntry) extractedEntries.push(currentEntry);
-                            currentEntry = {
-                                date: normalizeDate(match[2]),
-                                rest: match[3],
-                                noteLines: [],
-                                image: null,
-                                pageNum
-                            };
-                            if (!firstEntryOnPage) firstEntryOnPage = currentEntry;
-                        } else if (currentEntry) {
-                            currentEntry.noteLines.push(line);
+                        for (const line of pageLines) {
+                            allLines.push(line);
+                            const match = line.match(headerRegex);
+                            if (match) {
+                                if (currentEntry) allExtractedEntries.push(currentEntry);
+                                currentEntry = {
+                                    date: normalizeDate(match[2]),
+                                    rest: match[3],
+                                    noteLines: [],
+                                    image: null,
+                                    pageNum
+                                };
+                                if (!firstEntryOnPage) firstEntryOnPage = currentEntry;
+                            } else if (currentEntry) {
+                                currentEntry.noteLines.push(line);
+                            }
                         }
-                    }
 
-                    // 2. ページ内の埋め込み画像を抽出（operatorList経由）
-                    const pageImages = await extractImagesFromPage(page);
-                    if (pageImages.length > 0) {
-                        // 同じページで最初に見つかった記録、なければ直前の記録へ紐づけ
-                        const targetEntry = firstEntryOnPage || currentEntry;
-                        if (targetEntry && !targetEntry.image) {
-                            targetEntry.image = pageImages[0];
-                            extractedPhotoCount++;
+                        // 画像抽出
+                        const pageImages = await extractImagesFromPage(page);
+                        if (pageImages.length > 0) {
+                            const targetEntry = firstEntryOnPage || currentEntry;
+                            if (targetEntry && !targetEntry.image) {
+                                targetEntry.image = pageImages[0];
+                                totalPhotos++;
+                            }
                         }
-                    }
 
-                    // 進捗更新
-                    const pct = Math.round((pageNum / totalPages) * 100);
-                    progressText.textContent = `${pageNum} / ${totalPages} ページ解析中...（写真 ${extractedPhotoCount}枚抽出）`;
-                    progressPct.textContent = `${pct}%`;
-                    progressFill.style.width = `${pct}%`;
+                        const fileProgress = pageNum / totalPages;
+                        const overallPct = Math.round(((fIdx + fileProgress) / files.length) * 100);
+                        progressText.textContent = `(${fIdx + 1}/${files.length}) ${file.name}: ${pageNum}/${totalPages}ページ解析中...（写真 ${totalPhotos}枚）`;
+                        progressPct.textContent = `${overallPct}%`;
+                        progressFill.style.width = `${overallPct}%`;
+                    }
+                    if (currentEntry) allExtractedEntries.push(currentEntry);
                 }
 
-                if (currentEntry) extractedEntries.push(currentEntry);
-
-                // テキストエリアにも結果を反映
                 document.getElementById('paste-area').value = allLines.join('\n');
 
-                if (extractedEntries.length === 0) {
-                    progressText.textContent = `解析完了（該当する記録が見つかりませんでした）`;
+                if (allExtractedEntries.length === 0) {
+                    progressText.textContent = '解析完了（該当する記録が見つかりませんでした）';
                     showToast('PDFから記録の書式（例: 1)2019/4/1 店名...）が見つかりませんでした', '⚠️');
                     return;
                 }
 
-                previewCandidates = extractedEntries.map((e, idx) => buildCandidateFromRaw(e, idx));
-                progressText.textContent = `完了！全${totalPages}ページから ${previewCandidates.length}件（写真 ${extractedPhotoCount}枚）を抽出`;
+                previewCandidates = allExtractedEntries.map((e, idx) => buildCandidateFromRaw(e, idx));
+                progressText.textContent = `完了！${files.length}ファイルから ${previewCandidates.length}件（写真 ${totalPhotos}枚）を抽出`;
                 renderPreviewList();
-                showToast(`全${totalPages}ページ解析完了！写真${extractedPhotoCount}枚を紐づけました`, '🎉');
+                showToast(`解析完了！${previewCandidates.length}件（写真${totalPhotos}枚）を抽出しました`, '🎉');
             } catch (err) {
                 console.error(err);
                 progressText.textContent = 'PDFの解析中にエラーが発生しました';
@@ -1259,7 +1336,6 @@
             return lines;
         }
 
-        // PDFページのoperatorListから主要画像を抽出してJPEG DataURL（長辺800px以下, 品質0.65）に変換
         async function extractImagesFromPage(page) {
             const results = [];
             try {
@@ -1278,13 +1354,12 @@
                             : await getPdfObjectAsync(page.objs, argsArray[i][0]);
 
                         if (!imgObj || !imgObj.width || !imgObj.height) continue;
-                        // 小さなアイコンや装飾画像を除外（幅・高さ120px以上を対象）
                         if (imgObj.width < 120 || imgObj.height < 120) continue;
 
                         const dataUrl = convertPdfImageObjToJpeg(imgObj, 800, 0.65);
                         if (dataUrl) {
                             results.push(dataUrl);
-                            break; // 1ページあたり主要な1枚を取得
+                            break;
                         }
                     }
                 }
@@ -1344,7 +1419,7 @@
         }
 
         // ============================================================
-        // テキスト直接ペースト解析 & 共通候補ビルダー
+        // テキスト直接ペースト解析 & プレビュー
         // ============================================================
         function parseTextAreaAndPreview() {
             const text = document.getElementById('paste-area').value;
@@ -1512,6 +1587,21 @@
                 clearImportArea();
                 showToast(`${toAdd.length}件を一括登録し、通算番号を自動で振り直しました！`, '🎉');
                 switchTab('list');
+
+                // GASへバックグラウンド一括送信
+                postToGAS({
+                    action: 'bulkAdd',
+                    items: toAdd.map(r => ({
+                        id: r.id,
+                        date: r.date,
+                        shop: r.shop,
+                        area: r.area,
+                        menu: r.menu,
+                        rating: r.rating,
+                        comment: r.note,
+                        photo: r.image
+                    }))
+                });
             } catch (err) {
                 console.error(err);
                 showToast('一括登録に失敗しました', '⚠️');
@@ -1547,8 +1637,8 @@
                         area: r.area || '',
                         menu: r.menu || '',
                         rating: Number(r.rating) || 3.5,
-                        note: r.note || r.notes || '',
-                        image: r.image || null,
+                        note: r.note || r.comment || r.notes || '',
+                        image: r.image || r.photo || null,
                         createdAt: r.createdAt || i
                     }));
                     await dbClearAndBulkPut(cleaned);
