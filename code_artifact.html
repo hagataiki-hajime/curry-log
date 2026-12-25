@@ -1,0 +1,1613 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>カレーログ - スパイス食べ歩き記録管理 (IndexedDB版)</title>
+    <!-- Tailwind CSS (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <!-- PDF.js (CDN) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        /* スパイスカレーをイメージした温かみのあるカスタム変数 */
+        :root {
+            --bg-cream: #FAF6F0;
+            --bg-card: #FFFFFF;
+            --bg-soft: #FFF8EB;
+            --text-main: #2D241E;
+            --text-muted: #6B5E53;
+            --turmeric: #D97706;
+            --turmeric-light: #F59E0B;
+            --turmeric-dark: #B45309;
+            --coriander: #059669;
+            --coriander-light: #D1FAE5;
+            --coriander-dark: #047857;
+            --border: #E8DCCB;
+        }
+
+        body {
+            font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--bg-cream);
+            color: var(--text-main);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* スクロールバーの装飾 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F3ECE2;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #D6C3A5;
+            border-radius: 999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #B89F7A;
+        }
+
+        /* アニメーション */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.22s ease-out forwards;
+        }
+
+        /* ドラッグ＆ドロップ強調 */
+        .drop-zone-active {
+            background-color: #FEF3C7 !important;
+            border-color: #B45309 !important;
+        }
+
+        /* 星評価スライダー */
+        input[type="range"].rating-slider {
+            accent-color: var(--turmeric);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- ヘッダー -->
+    <header class="sticky top-0 z-30 bg-[#FFF8EB]/95 backdrop-blur-md border-b border-[#E8DCCB] shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- ブランドロゴ -->
+            <div class="flex items-center gap-2.5 cursor-pointer" onclick="switchTab('list')">
+                <span class="text-3xl leading-none select-none" aria-hidden="true">🍛</span>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-xl font-black tracking-tight text-[#2D241E] leading-none">カレーログ</h1>
+                        <span id="total-count-badge" class="bg-amber-100 text-amber-800 border border-amber-300 text-xs font-extrabold px-2.5 py-0.5 rounded-full">0件</span>
+                    </div>
+                    <p class="text-[11px] font-semibold text-[#6B5E53] mt-0.5">大容量 IndexedDB 版・写真自動抽出対応</p>
+                </div>
+            </div>
+
+            <!-- ナビゲーション -->
+            <nav class="flex items-center gap-1.5 overflow-x-auto pb-0.5" aria-label="メインナビゲーション">
+                <button id="tab-list" onclick="switchTab('list')" class="tab-btn px-3 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition bg-amber-100 text-amber-800">
+                    📋 一覧・検索
+                </button>
+                <button id="tab-import" onclick="switchTab('import')" class="tab-btn px-3 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition text-[#6B5E53] hover:bg-amber-50 hover:text-[#2D241E]">
+                    📥 取込 (PDF / テキスト)
+                </button>
+                <button id="tab-stats" onclick="switchTab('stats')" class="tab-btn px-3 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition text-[#6B5E53] hover:bg-amber-50 hover:text-[#2D241E]">
+                    📊 統計・ランキング
+                </button>
+                <button onclick="openFormModal()" class="ml-1 inline-flex items-center gap-1 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-sm font-bold px-3.5 py-2 rounded-xl shadow-sm transition whitespace-nowrap">
+                    ＋ 新規記録
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-5 pb-12">
+
+        <!-- タブ1: 一覧・検索 -->
+        <section id="view-list" class="animate-fade-in">
+            <!-- 検索＆フィルタパネル -->
+            <div class="bg-white border border-[#E8DCCB] rounded-2xl p-4 sm:p-5 shadow-sm mb-5">
+                <div class="relative mb-3">
+                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-amber-600 pointer-events-none">🔍</span>
+                    <input
+                        type="text"
+                        id="search-input"
+                        placeholder="店名・エリア・メニュー・感想をリアルタイム横断検索..."
+                        class="w-full pl-10 pr-10 py-2.5 rounded-xl border border-[#E8DCCB] bg-[#FAF6F0] text-[#2D241E] text-sm sm:text-base focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-200 focus:bg-white transition"
+                    >
+                    <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-[#6B5E53] hover:text-[#2D241E] text-lg font-bold px-1">×</button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label for="filter-area" class="block text-xs font-extrabold text-[#6B5E53] mb-1">エリア絞り込み</label>
+                        <select id="filter-area" class="w-full px-3 py-2 rounded-xl border border-[#E8DCCB] bg-[#FAF6F0] text-sm font-medium text-[#2D241E] focus:outline-none focus:border-amber-500">
+                            <option value="">すべてのエリア</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="filter-rating" class="block text-xs font-extrabold text-[#6B5E53] mb-1">最低評価</label>
+                        <select id="filter-rating" class="w-full px-3 py-2 rounded-xl border border-[#E8DCCB] bg-[#FAF6F0] text-sm font-medium text-[#2D241E] focus:outline-none focus:border-amber-500">
+                            <option value="0">すべて</option>
+                            <option value="3.5">★3.5 以上</option>
+                            <option value="4.0">★4.0 以上</option>
+                            <option value="4.5">★4.5 以上</option>
+                            <option value="5.0">★5.0 のみ</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="sort-by" class="block text-xs font-extrabold text-[#6B5E53] mb-1">並び替え</label>
+                        <select id="sort-by" class="w-full px-3 py-2 rounded-xl border border-[#E8DCCB] bg-[#FAF6F0] text-sm font-medium text-[#2D241E] focus:outline-none focus:border-amber-500">
+                            <option value="date-desc">新しい順（日付・番号）</option>
+                            <option value="date-asc">古い順（日付・番号）</option>
+                            <option value="rating-desc">評価の高い順</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mt-3 pt-3 border-t border-dashed border-[#E8DCCB] flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#6B5E53]">
+                    <span id="result-summary">表示中: 0件</span>
+                    <span>※通算番号（#1, #2...）は日付の古い順に自動計算されます</span>
+                </div>
+            </div>
+
+            <!-- カードグリッド -->
+            <div id="curry-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+            <!-- 空状態 -->
+            <div id="empty-state" class="hidden text-center py-14 px-5 bg-white border-2 border-dashed border-[#E8DCCB] rounded-2xl">
+                <div class="text-5xl mb-3">🍛</div>
+                <p class="font-bold text-[#2D241E] text-base">該当するカレーの記録がありません</p>
+                <p class="text-sm text-[#6B5E53] mt-1">検索条件を変えるか、新しい記録を追加してみてください。</p>
+                <button onclick="resetFilters()" class="mt-4 bg-[#EFE7DC] hover:bg-[#E2D6C5] text-[#2D241E] text-xs font-bold px-4 py-2 rounded-xl transition">
+                    絞り込みをリセット
+                </button>
+            </div>
+        </section>
+
+        <!-- タブ2: 取込 (PDF直接読み込み＋写真自動抽出 / テキストペースト) -->
+        <section id="view-import" class="hidden animate-fade-in space-y-5">
+            <div class="bg-white border border-[#E8DCCB] rounded-2xl p-5 shadow-sm">
+                <h2 class="text-lg font-black text-[#2D241E] mb-1">📥 取込 (PDF直接読み込み ＋ 写真自動抽出 / テキスト)</h2>
+                <p class="text-sm text-[#6B5E53] mb-4">
+                    PDFファイルをドロップまたは選択すると、全ページから<strong>テキストと埋め込み写真の両方を自動抽出</strong>して紐づけます。店名末尾の丸数字（②、⑨など）は自動で除去されます。
+                </p>
+
+                <!-- PDFドロップゾーン -->
+                <div id="pdf-drop-zone" onclick="document.getElementById('pdf-file-input').click()" class="border-2 border-dashed border-amber-400 bg-[#FFF8EB] hover:bg-amber-50 rounded-2xl py-8 px-4 text-center cursor-pointer transition">
+                    <div class="text-4xl mb-2">📄📸</div>
+                    <div class="font-extrabold text-amber-800 text-sm sm:text-base">PDFファイルをドラッグ＆ドロップ、またはクリックして選択</div>
+                    <div class="text-xs text-[#6B5E53] mt-1">複数ページのPDFからテキスト・写真を同時に抽出し、長辺800px以下に圧縮します</div>
+                    <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" class="hidden">
+                </div>
+
+                <!-- プログレスバー -->
+                <div id="pdf-progress-wrap" class="hidden mt-4">
+                    <div class="flex justify-between text-xs font-bold text-amber-800 mb-1.5">
+                        <span id="pdf-progress-text">解析準備中...</span>
+                        <span id="pdf-progress-pct">0%</span>
+                    </div>
+                    <div class="w-full h-3 bg-[#EFE7DC] rounded-full overflow-hidden">
+                        <div id="pdf-progress-fill" class="h-full bg-gradient-to-r from-amber-400 to-amber-600 transition-all duration-200" style="width:0%"></div>
+                    </div>
+                </div>
+
+                <!-- テキスト直接ペーストエリア -->
+                <div class="mt-5">
+                    <label for="paste-area" class="block text-xs font-extrabold text-[#6B5E53] mb-1.5">抽出されたテキスト / 直接コピー＆ペースト</label>
+                    <textarea id="paste-area" rows="7" placeholder="例:&#10;131)2019/4/1 アララギ⑨@谷町六丁目、あいがけ3種 ★★★★☆&#10;久しぶりのアララギ! 変わらず安定の旨さ。" class="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DCCB] bg-[#FAF6F0] text-sm text-[#2D241E] focus:outline-none focus:border-amber-500 focus:bg-white transition"></textarea>
+                </div>
+
+                <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <label class="inline-flex items-center gap-2 text-sm font-bold text-[#2D241E] cursor-pointer">
+                        <input type="checkbox" id="skip-duplicates" checked class="w-4 h-4 accent-amber-600 rounded">
+                        重複をスキップ（同じ日付＋店名）
+                    </label>
+                    <div class="flex gap-2">
+                        <button onclick="clearImportArea()" class="bg-[#EFE7DC] hover:bg-[#E2D6C5] text-[#2D241E] text-sm font-bold px-4 py-2 rounded-xl transition">クリア</button>
+                        <button onclick="parseTextAreaAndPreview()" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold px-4 py-2 rounded-xl shadow-sm transition">
+                            🔍 テキストを解析してプレビュー
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- プレビューパネル -->
+            <div id="preview-panel" class="hidden bg-white border-2 border-emerald-300 rounded-2xl p-5 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-[#E8DCCB]">
+                    <div>
+                        <h3 class="text-base font-black text-[#2D241E]">解析結果プレビュー</h3>
+                        <p id="preview-summary" class="text-xs font-bold text-emerald-700 mt-0.5"></p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="toggleAllPreviewChecks(true)" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-[#EFE7DC] hover:bg-[#E2D6C5] text-[#2D241E]">全選択</button>
+                        <button onclick="toggleAllPreviewChecks(false)" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-[#EFE7DC] hover:bg-[#E2D6C5] text-[#2D241E]">全解除</button>
+                        <button onclick="commitImport()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-sm font-bold px-4 py-2 rounded-xl shadow-sm transition">
+                            ✓ 選択した記録を一括登録
+                        </button>
+                    </div>
+                </div>
+                <div id="preview-list" class="max-h-[480px] overflow-y-auto space-y-3 pr-1"></div>
+            </div>
+        </section>
+
+        <!-- タブ3: 統計・ランキング＆バックアップ -->
+        <section id="view-stats" class="hidden animate-fade-in space-y-5">
+            <!-- サマリーカード -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div class="bg-white border border-[#E8DCCB] rounded-2xl p-4 shadow-sm">
+                    <div class="text-xs font-bold text-[#6B5E53]">総記録数</div>
+                    <div id="stat-total" class="text-3xl font-black text-amber-600 mt-1">0</div>
+                </div>
+                <div class="bg-white border border-[#E8DCCB] rounded-2xl p-4 shadow-sm">
+                    <div class="text-xs font-bold text-[#6B5E53]">平均評価</div>
+                    <div id="stat-avg" class="text-3xl font-black text-amber-500 mt-1">0.00</div>
+                </div>
+                <div class="bg-white border border-[#E8DCCB] rounded-2xl p-4 shadow-sm">
+                    <div class="text-xs font-bold text-[#6B5E53]">写真付き記録</div>
+                    <div id="stat-photos" class="text-3xl font-black text-emerald-600 mt-1">0</div>
+                </div>
+                <div class="bg-white border border-[#E8DCCB] rounded-2xl p-4 shadow-sm">
+                    <div class="text-xs font-bold text-[#6B5E53]">ユニーク店舗数</div>
+                    <div id="stat-shops" class="text-3xl font-black text-amber-800 mt-1">0</div>
+                </div>
+            </div>
+
+            <!-- ランキング2カラム -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="bg-white border border-[#E8DCCB] rounded-2xl p-5 shadow-sm">
+                    <h2 class="text-base font-black text-[#2D241E] mb-4">🏆 よく行くお店ランキング TOP 10</h2>
+                    <div id="rank-shops" class="space-y-3"></div>
+                </div>
+                <div class="bg-white border border-[#E8DCCB] rounded-2xl p-5 shadow-sm">
+                    <h2 class="text-base font-black text-[#2D241E] mb-4">📍 訪問エリアランキング TOP 10</h2>
+                    <div id="rank-areas" class="space-y-3"></div>
+                </div>
+            </div>
+
+            <!-- 高評価店舗一覧 -->
+            <div class="bg-white border border-[#E8DCCB] rounded-2xl p-5 shadow-sm">
+                <h2 class="text-base font-black text-[#2D241E] mb-4">🌟 高評価店舗（平均 ★4.5 以上）</h2>
+                <div id="high-rated-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            </div>
+
+            <!-- バックアップ・復元（JSON） -->
+            <div class="bg-white border border-[#E8DCCB] rounded-2xl p-5 shadow-sm">
+                <h2 class="text-base font-black text-[#2D241E] mb-1">💾 データバックアップ・復元（JSON / 写真データ込み）</h2>
+                <p class="text-sm text-[#6B5E53] mb-4">
+                    IndexedDBに保存されている全記録（写真含む）をJSONファイルとして書き出し・復元できます。
+                </p>
+                <div class="flex flex-wrap gap-3">
+                    <button onclick="exportJSON()" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm transition">
+                        ⬇️ JSONエクスポート（保存）
+                    </button>
+                    <label class="inline-flex items-center gap-1.5 bg-[#EFE7DC] hover:bg-[#E2D6C5] text-[#2D241E] text-sm font-bold px-4 py-2.5 rounded-xl cursor-pointer transition">
+                        ⬆️ JSONインポート（復元）
+                        <input type="file" id="json-import-input" accept="application/json,.json" class="hidden" onchange="importJSON(event)">
+                    </label>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- フッター -->
+    <footer class="mt-auto border-t border-[#E8DCCB] py-4 px-4 text-center text-xs text-[#6B5E53]">
+        カレーログ管理アプリ — 全データはブラウザ内蔵の無料データベース（IndexedDB: CurryLogDB）に保存されます
+    </footer>
+
+    <!-- 新規登録・編集モーダル -->
+    <div id="form-modal" class="hidden fixed inset-0 z-50 bg-[#2D241E]/60 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeFormModal()">
+        <div class="bg-[#FFF8EB] border border-[#E8DCCB] rounded-3xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-2xl animate-fade-in">
+            <div class="sticky top-0 z-10 bg-[#FFF8EB] px-5 py-4 border-b border-[#E8DCCB] flex items-center justify-between">
+                <h2 id="form-modal-title" class="text-lg font-black text-[#2D241E]">🍛 新規カレー記録</h2>
+                <button onclick="closeFormModal()" class="text-[#6B5E53] hover:text-[#2D241E] hover:bg-[#EFE7DC] text-2xl leading-none w-8 h-8 rounded-full flex items-center justify-center transition">×</button>
+            </div>
+            <form id="curry-form" onsubmit="saveRecord(event)" class="p-5 space-y-4">
+                <input type="hidden" id="edit-id">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="input-date" class="block text-xs font-extrabold text-[#6B5E53] mb-1">日付 *</label>
+                        <input type="date" id="input-date" required class="w-full px-3 py-2 rounded-xl border border-[#E8DCCB] bg-white text-sm focus:outline-none focus:border-amber-500">
+                    </div>
+                    <div>
+                        <label for="input-area" class="block text-xs font-extrabold text-[#6B5E53] mb-1">エリア</label>
+                        <input type="text" id="input-area" list="area-datalist" placeholder="例: 中津、谷町六丁目" class="w-full px-3 py-2 rounded-xl border border-[#E8DCCB] bg-white text-sm focus:outline-none focus:border-amber-500">
+                        <datalist id="area-datalist"></datalist>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="input-shop" class="block text-xs font-extrabold text-[#6B5E53] mb-1">店名 *</label>
+                    <input type="text" id="input-shop" list="shop-datalist" required placeholder="例: ダイヤモンドビリヤニ" class="w-full px-3 py-2 rounded-xl border border-[#E8DCCB] bg-white text-sm focus:outline-none focus:border-amber-500">
+                    <datalist id="shop-datalist"></datalist>
+                </div>
+
+                <div>
+                    <label for="input-menu" class="block text-xs font-extrabold text-[#6B5E53] mb-1">メニュー</label>
+                    <input type="text" id="input-menu" placeholder="例: 海老ビリヤニ、ラッシー" class="w-full px-3 py-2 rounded-xl border border-[#E8DCCB] bg-white text-sm focus:outline-none focus:border-amber-500">
+                </div>
+
+                <div class="bg-white border border-[#E8DCCB] rounded-xl p-3.5">
+                    <div class="flex items-center justify-between">
+                        <label for="input-rating" class="text-xs font-extrabold text-[#6B5E53]">星評価（0.5刻み）</label>
+                        <div class="flex items-center gap-2">
+                            <span id="rating-stars-preview" class="text-amber-500 text-base leading-none">★★★★☆</span>
+                            <span id="rating-value-preview" class="text-sm font-black text-amber-700">4.0</span>
+                        </div>
+                    </div>
+                    <input type="range" id="input-rating" class="rating-slider w-full mt-2 cursor-pointer" min="1.0" max="5.0" step="0.5" value="4.0" oninput="updateRatingPreview(this.value)">
+                </div>
+
+                <div>
+                    <label for="input-note" class="block text-xs font-extrabold text-[#6B5E53] mb-1">感想・メモ</label>
+                    <textarea id="input-note" rows="4" placeholder="味、スパイス感、副菜、雰囲気など..." class="w-full px-3 py-2 rounded-xl border border-[#E8DCCB] bg-white text-sm focus:outline-none focus:border-amber-500"></textarea>
+                </div>
+
+                <!-- 写真添付 -->
+                <div>
+                    <label for="input-photo" class="block text-xs font-extrabold text-[#6B5E53] mb-1">写真添付・差し替え（自動で長辺800px以下・JPEG 0.65に圧縮）</label>
+                    <input type="file" id="input-photo" accept="image/*" onchange="handleManualPhotoSelect(event)" class="w-full px-3 py-2 rounded-xl border border-[#E8DCCB] bg-white text-xs">
+                    <div id="photo-preview-wrap" class="hidden mt-3">
+                        <div class="inline-block rounded-xl overflow-hidden border border-[#E8DCCB] bg-white">
+                            <img id="photo-preview-img" src="" alt="プレビュー" class="max-h-48 max-w-full object-cover block">
+                        </div>
+                        <div class="mt-2">
+                            <button type="button" onclick="removeModalPhoto()" class="bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold px-3 py-1.5 rounded-lg transition">🗑 写真を削除</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeFormModal()" class="bg-[#EFE7DC] hover:bg-[#E2D6C5] text-[#2D241E] text-sm font-bold px-4 py-2 rounded-xl transition">キャンセル</button>
+                    <button type="submit" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold px-5 py-2 rounded-xl shadow-sm transition">保存する</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 写真拡大モーダル -->
+    <div id="lightbox-modal" class="hidden fixed inset-0 z-50 bg-[#2D241E]/85 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeLightbox()">
+        <div class="flex flex-col items-center gap-3 max-w-full" onclick="event.stopPropagation()">
+            <img id="lightbox-img" src="" alt="拡大写真" class="max-w-[92vw] max-h-[82vh] rounded-2xl shadow-2xl block bg-white">
+            <div class="flex items-center gap-3">
+                <span id="lightbox-caption" class="text-[#FFF8EB] font-bold text-sm"></span>
+                <button onclick="closeLightbox()" class="bg-white/90 hover:bg-white text-[#2D241E] text-xs font-bold px-3.5 py-1.5 rounded-full transition">閉じる ×</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- トースト通知 -->
+    <div id="toast" class="hidden fixed bottom-5 right-5 z-[80] bg-[#2D241E] text-[#FFF8EB] px-4 py-3 rounded-xl text-sm font-bold shadow-xl flex items-center gap-2 max-w-[calc(100vw-2.5rem)]" role="status" aria-live="polite">
+        <span id="toast-icon">✅</span>
+        <span id="toast-msg"></span>
+    </div>
+
+    <script>
+        // ============================================================
+        // IndexedDB 設定 (DB名: CurryLogDB, ストア名: logs)
+        // ============================================================
+        const DB_NAME = 'CurryLogDB';
+        const DB_VERSION = 1;
+        const STORE_NAME = 'logs';
+        let dbInstance = null;
+
+        // PDF.js Worker設定
+        if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+
+        // カレーログ1〜5.pdfから抜粋した代表的な初期データ（訪問回数表記なし）
+        const INITIAL_DATA = [
+            {
+                id: 'seed-1',
+                date: '2017-04-18',
+                shop: 'Columbia8',
+                area: '上本町',
+                menu: 'キーマカレー+アイスコーヒー',
+                rating: 4.0,
+                note: 'カレーログ第1店目。家近に3月オープンの名店。シシトウの苦味やセットのグレープフルーツの苦味でスパイスの味が惹き立つらしい。カレーのイメージが完全に変わった!',
+                image: null,
+                createdAt: 1001
+            },
+            {
+                id: 'seed-2',
+                date: '2017-09-05',
+                shop: 'カシミール',
+                area: '北浜',
+                menu: 'ミックスA(マトン/玄米)',
+                rating: 5.0,
+                note: '一口運ぶと脳天を揺さぶられる衝撃、スパイス半端ない。圧倒的な個性、力強さ、王者を彷彿とさせる風格、さすがとしか言いようが無い。',
+                image: null,
+                createdAt: 1002
+            },
+            {
+                id: 'seed-3',
+                date: '2018-02-26',
+                shop: 'カレー屋バンバン',
+                area: '難波',
+                menu: 'カレープレート+軟骨キーマ+卵',
+                rating: 5.0,
+                note: '手抜きのない盛り付けと絶妙なスパイス、旨みを感じるカレー、軟骨キーマの食感、五感全てが刺激され、全体に満足度高い。',
+                image: null,
+                createdAt: 1003
+            },
+            {
+                id: 'seed-4',
+                date: '2019-04-01',
+                shop: 'アララギ',
+                area: '谷町六丁目',
+                menu: 'あいがけ3種(マトンキーマ、豆豚肉キーマ、エビトマトカレー)',
+                rating: 4.0,
+                note: '久しぶりのアララギ! おばちゃんが復活してた。変わらず安定の旨さ。マトンがちょっと辛くなったか? 臭旨い!',
+                image: null,
+                createdAt: 1004
+            },
+            {
+                id: 'seed-5',
+                date: '2019-04-04',
+                shop: 'ダイヤモンドビリヤニ',
+                area: '中津',
+                menu: 'チキンビリヤニ、ビール',
+                rating: 4.5,
+                note: '久しぶりのビリヤニはやっぱり絶品。緑のジャムみたいのはミント何とか。副菜少ないからトッピングで増やして欲しい。',
+                image: null,
+                createdAt: 1005
+            },
+            {
+                id: 'seed-6',
+                date: '2019-04-17',
+                shop: 'カレー屋バンバン',
+                area: '難波',
+                menu: 'カレープレート(軟骨キーマ)',
+                rating: 5.0,
+                note: 'アサリの出汁や軟骨の歯応え、根菜やレーズン、アチャール、全てに尋常ではない熱量を感じる。舌も心も大満足、文句無しの5点!!',
+                image: null,
+                createdAt: 1006
+            },
+            {
+                id: 'seed-7',
+                date: '2019-05-22',
+                shop: '旧ヤム邸',
+                area: '谷町六丁目',
+                menu: 'スペシャルミックスカレー+おんたま+チーズ',
+                rating: 4.5,
+                note: 'カレーを食べれば食べるほど、旧ヤムの凄さを思い知らされる。材料の種類の多さ、手間、見た目、味とどれを取っても一流。',
+                image: null,
+                createdAt: 1007
+            },
+            {
+                id: 'seed-8',
+                date: '2019-06-03',
+                shop: 'Soma',
+                area: '中津',
+                menu: 'チキンキーマとトマトカレーと肉のカレー(マトン)',
+                rating: 4.5,
+                note: 'スパイスの粒々が口を攻めるが、辛さは強くなく、優しい余韻で落ち着く。間違いなく大阪スパイスカレーの一つの完成形である。',
+                image: null,
+                createdAt: 1008
+            },
+            {
+                id: 'seed-9',
+                date: '2019-06-20',
+                shop: 'エリックサウス',
+                area: '東京',
+                menu: 'エリックミールズ',
+                rating: 4.5,
+                note: '大好きなエリックサウス! チキンキーマとマトン選択。特にマトンがジューシーで旨い。副菜も全て抜かりなし。大満足!',
+                image: null,
+                createdAt: 1009
+            },
+            {
+                id: 'seed-10',
+                date: '2019-07-05',
+                shop: 'ダイヤモンドビリヤニ',
+                area: '中津',
+                menu: '海老ビリヤニ',
+                rating: 5.0,
+                note: '復活の海老! やっぱり海老はコクとバターの円やかさが合わさって最高。定番にしてほしい。文句なし、5点!',
+                image: null,
+                createdAt: 1010
+            },
+            {
+                id: 'seed-11',
+                date: '2019-08-28',
+                shop: 'アーユルベイブカレー',
+                area: '北新地',
+                menu: '全部のせ',
+                rating: 5.0,
+                note: '久しぶりに最高の店に出会えた! ヤム邸かそれ以上の作り込み。どれも拘りに満ちていて旨いのに1100円はあまりに安い。',
+                image: null,
+                createdAt: 1011
+            },
+            {
+                id: 'seed-12',
+                date: '2019-11-03',
+                shop: 'バガワーンカレー',
+                area: '難波',
+                menu: '三種あいがけ',
+                rating: 5.0,
+                note: '休日限定の難波の間借りカレー。一品一品のクオリティが半端ない、新しい刺激的な味。最強のお店の一つとなった!',
+                image: null,
+                createdAt: 1012
+            },
+            {
+                id: 'seed-13',
+                date: '2020-03-22',
+                shop: 'シンズキッチン',
+                area: '日本橋',
+                menu: 'マトンビリヤニ+マンゴーラッシー',
+                rating: 4.5,
+                note: 'コロナのために学校休校でなかなか一人外食できなかったので待望のビリヤニ! 間違い無く旨い辛い。',
+                image: null,
+                createdAt: 1013
+            },
+            {
+                id: 'seed-14',
+                date: '2021-08-25',
+                shop: 'パオーン・ザ・カリー',
+                area: '都島',
+                menu: 'ラムキーマ+ハラミトッピング',
+                rating: 5.0,
+                note: 'ラムとハラミがジューシーで食べ応え抜群。スパイス、ハーブが絶妙。度肝を抜かれた最高の逸品。',
+                image: null,
+                createdAt: 1014
+            },
+            {
+                id: 'seed-15',
+                date: '2025-02-09',
+                shop: 'Indigo restaurant',
+                area: 'ジョードプル',
+                menu: 'サフェドマーン、ジーラライス、キングフィッシャー',
+                rating: 5.0,
+                note: '白いシチューのような見た目で、ジューシーなマトン、濃厚なホワイトソースでいままで食べたカレーのなかでも最上級においしかった。',
+                image: null,
+                createdAt: 1015
+            },
+            {
+                id: 'seed-16',
+                date: '2026-04-13',
+                shop: 'ピッコロカリー',
+                area: '難波',
+                menu: 'ビーフカリー+卵',
+                rating: 3.5,
+                note: '安定のピッコロ。シーフードが好きなのだが難波では無いみたい。ビーフは肉塊がけっこう大きくホロホロまで煮込まれていてグッド。',
+                image: null,
+                createdAt: 1016
+            },
+            {
+                id: 'seed-17',
+                date: '2026-06-13',
+                shop: 'ダイヤモンドビリヤニ',
+                area: '中津',
+                menu: '牡蠣ビリヤニ+ラッシー',
+                rating: 5.0,
+                note: '久し振りのダイヤモンドビリヤニは相変わらず混んでいた。いつもよりお米がべちゃっとしていたが牡蠣の旨味は素晴らしかった。',
+                image: null,
+                createdAt: 1017
+            },
+            {
+                id: 'seed-18',
+                date: '2026-06-19',
+                shop: 'Solti Momo',
+                area: '神戸三宮',
+                menu: 'カジャセット、モモ、コロナビール',
+                rating: 4.0,
+                note: '現地み溢れるネパール料理屋で雰囲気含めて良かった。副菜はバリエーション豊かでおいしかった。モモも皮がモチモチしていて好み。',
+                image: null,
+                createdAt: 1018
+            }
+        ];
+
+        // アプリ状態
+        let records = [];
+        let previewCandidates = [];
+        let currentModalImage = null;
+
+        // ============================================================
+        // IndexedDB 操作関数
+        // ============================================================
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                if (dbInstance) return resolve(dbInstance);
+                const req = indexedDB.open(DB_NAME, DB_VERSION);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                    }
+                };
+                req.onsuccess = (e) => {
+                    dbInstance = e.target.result;
+                    resolve(dbInstance);
+                };
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function dbGetAll() {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readonly');
+                const store = tx.objectStore(STORE_NAME);
+                const req = store.getAll();
+                req.onsuccess = () => resolve(req.result || []);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function dbPut(item) {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                const store = tx.objectStore(STORE_NAME);
+                const req = store.put(item);
+                req.onsuccess = () => resolve();
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function dbBulkPut(items) {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                const store = tx.objectStore(STORE_NAME);
+                items.forEach(item => store.put(item));
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+
+        async function dbDelete(id) {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                const store = tx.objectStore(STORE_NAME);
+                const req = store.delete(id);
+                req.onsuccess = () => resolve();
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function dbClearAndBulkPut(items) {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                const store = tx.objectStore(STORE_NAME);
+                store.clear();
+                items.forEach(item => store.put(item));
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+
+        // ============================================================
+        // 初期化
+        // ============================================================
+        document.addEventListener('DOMContentLoaded', async () => {
+            bindEvents();
+            try {
+                let data = await dbGetAll();
+                if (data.length === 0) {
+                    await dbBulkPut(INITIAL_DATA);
+                    data = [...INITIAL_DATA];
+                }
+                records = data;
+                refreshAll();
+            } catch (err) {
+                console.error('IndexedDB Error:', err);
+                showToast('IndexedDBの初期化に失敗しました', '⚠️');
+            }
+        });
+
+        function bindEvents() {
+            const searchInput = document.getElementById('search-input');
+            searchInput.addEventListener('input', () => {
+                document.getElementById('clear-search-btn').classList.toggle('hidden', !searchInput.value);
+                renderList();
+            });
+            document.getElementById('filter-area').addEventListener('change', renderList);
+            document.getElementById('filter-rating').addEventListener('change', renderList);
+            document.getElementById('sort-by').addEventListener('change', renderList);
+
+            // PDFファイル選択
+            document.getElementById('pdf-file-input').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (file) handlePdfFileWithImages(file);
+                e.target.value = '';
+            });
+
+            // ドラッグ＆ドロップ
+            const dropZone = document.getElementById('pdf-drop-zone');
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('drop-zone-active');
+            });
+            dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drop-zone-active'));
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('drop-zone-active');
+                const file = e.dataTransfer.files[0];
+                if (file && (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'))) {
+                    handlePdfFileWithImages(file);
+                } else {
+                    showToast('PDFファイルを選択してください', '⚠️');
+                }
+            });
+        }
+
+        // 日付の古い順（同日は登録順）で自動通算番号 #1, #2... を付与
+        function getNumberedRecords() {
+            const sortedAsc = [...records].sort((a, b) => {
+                const d = (a.date || '').localeCompare(b.date || '');
+                if (d !== 0) return d;
+                return (a.createdAt || 0) - (b.createdAt || 0);
+            });
+            return sortedAsc.map((rec, idx) => ({ ...rec, autoNo: idx + 1 }));
+        }
+
+        function refreshAll() {
+            document.getElementById('total-count-badge').textContent = `${records.length}件`;
+            populateDropdowns();
+            renderList();
+            renderStats();
+        }
+
+        function populateDropdowns() {
+            const areas = [...new Set(records.map(r => r.area).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ja'));
+            const shops = [...new Set(records.map(r => r.shop).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ja'));
+
+            const filterArea = document.getElementById('filter-area');
+            const prev = filterArea.value;
+            filterArea.innerHTML = '<option value="">すべてのエリア</option>' +
+                areas.map(a => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join('');
+            filterArea.value = areas.includes(prev) ? prev : '';
+
+            document.getElementById('area-datalist').innerHTML = areas.map(a => `<option value="${escapeHtml(a)}">`).join('');
+            document.getElementById('shop-datalist').innerHTML = shops.map(s => `<option value="${escapeHtml(s)}">`).join('');
+        }
+
+        function switchTab(name) {
+            ['list', 'import', 'stats'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.toggle('hidden', t !== name);
+                const btn = document.getElementById(`tab-${t}`);
+                if (t === name) {
+                    btn.className = 'tab-btn px-3 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition bg-amber-100 text-amber-800';
+                } else {
+                    btn.className = 'tab-btn px-3 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition text-[#6B5E53] hover:bg-amber-50 hover:text-[#2D241E]';
+                }
+            });
+            if (name === 'stats') renderStats();
+        }
+
+        function clearSearch() {
+            document.getElementById('search-input').value = '';
+            document.getElementById('clear-search-btn').classList.add('hidden');
+            renderList();
+        }
+
+        function resetFilters() {
+            clearSearch();
+            document.getElementById('filter-area').value = '';
+            document.getElementById('filter-rating').value = '0';
+            renderList();
+        }
+
+        // ============================================================
+        // 一覧描画
+        // ============================================================
+        function renderList() {
+            const query = document.getElementById('search-input').value.trim().toLowerCase();
+            const areaFilter = document.getElementById('filter-area').value;
+            const ratingFilter = parseFloat(document.getElementById('filter-rating').value) || 0;
+            const sortBy = document.getElementById('sort-by').value;
+
+            const numbered = getNumberedRecords();
+
+            let filtered = numbered.filter(r => {
+                if (areaFilter && r.area !== areaFilter) return false;
+                if (Number(r.rating) < ratingFilter) return false;
+                if (query) {
+                    const text = `${r.shop} ${r.area || ''} ${r.menu || ''} ${r.note || ''}`.toLowerCase();
+                    return query.split(/\s+/).every(term => text.includes(term));
+                }
+                return true;
+            });
+
+            filtered.sort((a, b) => {
+                if (sortBy === 'date-asc') return a.autoNo - b.autoNo;
+                if (sortBy === 'rating-desc') return (b.rating - a.rating) || (b.autoNo - a.autoNo);
+                return b.autoNo - a.autoNo;
+            });
+
+            document.getElementById('result-summary').textContent = `表示中: ${filtered.length}件 / 全${records.length}件`;
+
+            const listEl = document.getElementById('curry-list');
+            const emptyEl = document.getElementById('empty-state');
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = '';
+                emptyEl.classList.remove('hidden');
+                return;
+            }
+            emptyEl.classList.add('hidden');
+
+            listEl.innerHTML = filtered.map(r => `
+                <article class="bg-white border border-[#E8DCCB] rounded-2xl overflow-hidden shadow-sm hover:shadow-md hover:border-amber-400 transition flex flex-col">
+                    ${r.image ? `
+                        <div class="relative h-44 bg-[#FFF8EB] overflow-hidden cursor-pointer group" onclick="openLightbox('${escapeHtml(r.id)}')">
+                            <img src="${r.image}" alt="${escapeHtml(r.shop)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                            <span class="absolute right-2 bottom-2 bg-[#2D241E]/75 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">🔍 拡大</span>
+                        </div>
+                    ` : ''}
+                    <div class="p-4 flex flex-col gap-2.5 flex-1">
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            <div class="flex items-center gap-1.5 font-bold text-[#6B5E53]">
+                                <span class="bg-[#EFE7DC] text-[#2D241E] px-2 py-0.5 rounded-md font-black">#${r.autoNo}</span>
+                                <span>${formatDate(r.date)}</span>
+                            </div>
+                            ${r.area ? `<span class="bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 rounded-full font-bold truncate max-w-[130px]">📍 ${escapeHtml(r.area)}</span>` : ''}
+                        </div>
+
+                        <h3 class="text-lg font-black text-[#2D241E] leading-snug">${escapeHtml(r.shop)}</h3>
+
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-amber-500 text-base leading-none tracking-tight">${renderStars(r.rating)}</span>
+                            <span class="text-sm font-black text-amber-700">${Number(r.rating).toFixed(1)}</span>
+                        </div>
+
+                        ${r.menu ? `<div class="bg-[#FFF8EB] border border-amber-200 text-[#2D241E] text-xs font-bold px-2.5 py-1.5 rounded-lg">🍛 ${escapeHtml(r.menu)}</div>` : ''}
+
+                        <p class="text-xs sm:text-sm text-[#6B5E53] whitespace-pre-wrap leading-relaxed flex-1">${r.note ? escapeHtml(r.note) : '<span class="opacity-60">（感想メモなし）</span>'}</p>
+
+                        <div class="flex justify-end gap-2 pt-2.5 mt-auto border-t border-[#F3ECE2]">
+                            <button onclick="openFormModal('${escapeHtml(r.id)}')" class="bg-[#EFE7DC] hover:bg-[#E2D6C5] text-[#2D241E] text-xs font-bold px-3 py-1.5 rounded-lg transition">✏️ 編集</button>
+                            <button onclick="deleteRecord('${escapeHtml(r.id)}')" class="bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold px-3 py-1.5 rounded-lg transition">🗑 削除</button>
+                        </div>
+                    </div>
+                </article>
+            `).join('');
+        }
+
+        // ============================================================
+        // 統計・ランキング描画
+        // ============================================================
+        function renderStats() {
+            const total = records.length;
+            const ratingSum = records.reduce((s, r) => s + (Number(r.rating) || 0), 0);
+            const photoCount = records.filter(r => Boolean(r.image)).length;
+
+            const areaMap = {};
+            const shopMap = {};
+
+            records.forEach(r => {
+                if (r.area) areaMap[r.area] = (areaMap[r.area] || 0) + 1;
+                const key = (r.shop || '').trim();
+                if (!key) return;
+                if (!shopMap[key]) shopMap[key] = { name: key, sum: 0, count: 0, areas: new Set() };
+                shopMap[key].sum += Number(r.rating) || 0;
+                shopMap[key].count++;
+                if (r.area) shopMap[key].areas.add(r.area);
+            });
+
+            const uniqueShops = Object.values(shopMap);
+
+            document.getElementById('stat-total').textContent = total;
+            document.getElementById('stat-avg').textContent = total ? (ratingSum / total).toFixed(2) : '0.00';
+            document.getElementById('stat-photos').textContent = photoCount;
+            document.getElementById('stat-shops').textContent = uniqueShops.length;
+
+            // よく行く店ランキング TOP10
+            const topShops = [...uniqueShops].sort((a, b) => b.count - a.count || b.sum - a.sum).slice(0, 10);
+            const maxShop = topShops.length ? topShops[0].count : 1;
+            document.getElementById('rank-shops').innerHTML = topShops.length ? topShops.map((s, i) => `
+                <div class="cursor-pointer group" onclick="filterByShop('${escapeHtml(s.name)}')">
+                    <div class="flex justify-between text-xs sm:text-sm font-bold mb-1">
+                        <span class="group-hover:text-amber-700 transition truncate"><strong class="text-amber-600 mr-1.5">${i + 1}.</strong>${escapeHtml(s.name)}</span>
+                        <span class="text-[#6B5E53] shrink-0 ml-2">${s.count}件 (★${(s.sum / s.count).toFixed(1)})</span>
+                    </div>
+                    <div class="h-2.5 bg-[#EFE7DC] rounded-full overflow-hidden">
+                        <div class="h-full rounded-full bg-gradient-to-r from-amber-400 to-amber-600" style="width:${(s.count / maxShop) * 100}%"></div>
+                    </div>
+                </div>
+            `).join('') : '<p class="text-sm text-[#6B5E53]">データがありません</p>';
+
+            // エリアランキング TOP10
+            const topAreas = Object.entries(areaMap).sort((a, b) => b[1] - a[1]).slice(0, 10);
+            const maxArea = topAreas.length ? topAreas[0][1] : 1;
+            document.getElementById('rank-areas').innerHTML = topAreas.length ? topAreas.map(([area, cnt], i) => `
+                <div class="cursor-pointer group" onclick="filterByArea('${escapeHtml(area)}')">
+                    <div class="flex justify-between text-xs sm:text-sm font-bold mb-1">
+                        <span class="group-hover:text-emerald-700 transition truncate"><strong class="text-emerald-600 mr-1.5">${i + 1}.</strong>${escapeHtml(area)}</span>
+                        <span class="text-[#6B5E53] shrink-0 ml-2">${cnt}件</span>
+                    </div>
+                    <div class="h-2.5 bg-[#EFE7DC] rounded-full overflow-hidden">
+                        <div class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-emerald-600" style="width:${(cnt / maxArea) * 100}%"></div>
+                    </div>
+                </div>
+            `).join('') : '<p class="text-sm text-[#6B5E53]">データがありません</p>';
+
+            // 高評価店舗（平均4.5以上）
+            const highRated = uniqueShops
+                .map(s => ({ ...s, avg: s.sum / s.count }))
+                .filter(s => s.avg >= 4.5)
+                .sort((a, b) => b.avg - a.avg || b.count - a.count);
+
+            document.getElementById('high-rated-list').innerHTML = highRated.length ? highRated.map(s => `
+                <div onclick="filterByShop('${escapeHtml(s.name)}')" class="bg-[#FAF6F0] hover:bg-amber-100 border border-[#E8DCCB] hover:border-amber-300 rounded-xl p-3 flex items-center justify-between gap-2 cursor-pointer transition">
+                    <div class="min-w-0">
+                        <div class="font-black text-sm text-[#2D241E] truncate">${escapeHtml(s.name)}</div>
+                        <div class="text-[11px] text-[#6B5E53] truncate">${[...s.areas].join(' / ') || 'エリア未設定'}・${s.count}件</div>
+                    </div>
+                    <div class="bg-white border border-amber-300 text-amber-800 font-black text-xs px-2 py-1 rounded-lg shrink-0">
+                        ★ ${s.avg.toFixed(2)}
+                    </div>
+                </div>
+            `).join('') : '<p class="text-sm text-[#6B5E53]">平均★4.5以上の店舗はまだありません</p>';
+        }
+
+        function filterByShop(name) {
+            switchTab('list');
+            document.getElementById('search-input').value = name;
+            document.getElementById('clear-search-btn').classList.remove('hidden');
+            renderList();
+        }
+
+        function filterByArea(area) {
+            switchTab('list');
+            document.getElementById('filter-area').value = area;
+            renderList();
+        }
+
+        // ============================================================
+        // 新規登録・編集モーダル & 手動写真圧縮
+        // ============================================================
+        function openFormModal(editId = null) {
+            document.getElementById('curry-form').reset();
+            document.getElementById('input-photo').value = '';
+
+            if (editId) {
+                const rec = records.find(r => r.id === editId);
+                if (!rec) return;
+                document.getElementById('form-modal-title').textContent = '✏️ 記録を編集';
+                document.getElementById('edit-id').value = rec.id;
+                document.getElementById('input-date').value = rec.date || '';
+                document.getElementById('input-shop').value = rec.shop || '';
+                document.getElementById('input-area').value = rec.area || '';
+                document.getElementById('input-menu').value = rec.menu || '';
+                document.getElementById('input-rating').value = rec.rating || 4.0;
+                document.getElementById('input-note').value = rec.note || '';
+                updateRatingPreview(rec.rating || 4.0);
+                currentModalImage = rec.image || null;
+            } else {
+                document.getElementById('form-modal-title').textContent = '🍛 新規カレー記録';
+                document.getElementById('edit-id').value = '';
+                document.getElementById('input-date').value = new Date().toISOString().split('T')[0];
+                document.getElementById('input-rating').value = 4.0;
+                updateRatingPreview(4.0);
+                currentModalImage = null;
+            }
+            updateModalPhotoUI();
+            document.getElementById('form-modal').classList.remove('hidden');
+        }
+
+        function closeFormModal() {
+            document.getElementById('form-modal').classList.add('hidden');
+        }
+
+        function updateRatingPreview(val) {
+            const num = parseFloat(val);
+            document.getElementById('rating-value-preview').textContent = num.toFixed(1);
+            document.getElementById('rating-stars-preview').textContent = renderStars(num);
+        }
+
+        function compressImageToDataUrl(imgSource, maxDim = 800, quality = 0.65) {
+            let w = imgSource.width;
+            let h = imgSource.height;
+            if (!w || !h) return null;
+            if (w > maxDim || h > maxDim) {
+                if (w >= h) {
+                    h = Math.round((h * maxDim) / w);
+                    w = maxDim;
+                } else {
+                    w = Math.round((w * maxDim) / h);
+                    h = maxDim;
+                }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(imgSource, 0, 0, w, h);
+            return canvas.toDataURL('image/jpeg', quality);
+        }
+
+        function handleManualPhotoSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    currentModalImage = compressImageToDataUrl(img, 800, 0.65);
+                    updateModalPhotoUI();
+                };
+                img.onerror = () => showToast('画像の読み込みに失敗しました', '⚠️');
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removeModalPhoto() {
+            currentModalImage = null;
+            document.getElementById('input-photo').value = '';
+            updateModalPhotoUI();
+        }
+
+        function updateModalPhotoUI() {
+            const wrap = document.getElementById('photo-preview-wrap');
+            const img = document.getElementById('photo-preview-img');
+            if (currentModalImage) {
+                img.src = currentModalImage;
+                wrap.classList.remove('hidden');
+            } else {
+                img.src = '';
+                wrap.classList.add('hidden');
+            }
+        }
+
+        async function saveRecord(event) {
+            event.preventDefault();
+            const editId = document.getElementById('edit-id').value;
+            const shopClean = cleanShopName(document.getElementById('input-shop').value.trim());
+            if (!shopClean) {
+                showToast('店名を入力してください', '⚠️');
+                return;
+            }
+
+            let target;
+            if (editId) {
+                const existing = records.find(r => r.id === editId);
+                target = {
+                    ...existing,
+                    date: document.getElementById('input-date').value,
+                    shop: shopClean,
+                    area: document.getElementById('input-area').value.trim(),
+                    menu: document.getElementById('input-menu').value.trim(),
+                    rating: parseFloat(document.getElementById('input-rating').value),
+                    note: document.getElementById('input-note').value.trim(),
+                    image: currentModalImage
+                };
+            } else {
+                target = {
+                    id: 'rec-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                    date: document.getElementById('input-date').value,
+                    shop: shopClean,
+                    area: document.getElementById('input-area').value.trim(),
+                    menu: document.getElementById('input-menu').value.trim(),
+                    rating: parseFloat(document.getElementById('input-rating').value),
+                    note: document.getElementById('input-note').value.trim(),
+                    image: currentModalImage,
+                    createdAt: Date.now()
+                };
+            }
+
+            try {
+                await dbPut(target);
+                if (editId) {
+                    const idx = records.findIndex(r => r.id === editId);
+                    if (idx !== -1) records[idx] = target;
+                } else {
+                    records.push(target);
+                }
+                refreshAll();
+                closeFormModal();
+                showToast(editId ? '記録を更新しました' : '新しいカレーを記録しました！', '🍛');
+            } catch (err) {
+                console.error(err);
+                showToast('IndexedDBへの保存に失敗しました', '⚠️');
+            }
+        }
+
+        async function deleteRecord(id) {
+            try {
+                await dbDelete(id);
+                records = records.filter(r => r.id !== id);
+                refreshAll();
+                showToast('記録を削除し、通算番号を再計算しました', '🗑');
+            } catch (err) {
+                showToast('削除に失敗しました', '⚠️');
+            }
+        }
+
+        // 写真拡大モーダル
+        function openLightbox(id) {
+            const rec = records.find(r => r.id === id);
+            if (!rec || !rec.image) return;
+            document.getElementById('lightbox-img').src = rec.image;
+            document.getElementById('lightbox-caption').textContent = `${formatDate(rec.date)} ${rec.shop}`;
+            document.getElementById('lightbox-modal').classList.remove('hidden');
+        }
+
+        function closeLightbox() {
+            document.getElementById('lightbox-modal').classList.add('hidden');
+        }
+
+        // ============================================================
+        // PDF直接読み込み ＋ テキスト＆画像（写真）自動抽出
+        // ============================================================
+        async function handlePdfFileWithImages(file) {
+            if (!window.pdfjsLib) {
+                showToast('PDF.jsの読み込みに失敗しました。ネット接続を確認してください。', '⚠️');
+                return;
+            }
+
+            const progressWrap = document.getElementById('pdf-progress-wrap');
+            const progressText = document.getElementById('pdf-progress-text');
+            const progressPct = document.getElementById('pdf-progress-pct');
+            const progressFill = document.getElementById('pdf-progress-fill');
+
+            progressWrap.classList.remove('hidden');
+            progressText.textContent = `「${file.name}」を開いています...`;
+            progressPct.textContent = '0%';
+            progressFill.style.width = '0%';
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                const totalPages = pdf.numPages;
+
+                const headerRegex = /^(\d+)\)\s*(\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2})\s+(.+)$/;
+                const extractedEntries = [];
+                const allLines = [];
+                let currentEntry = null;
+                let extractedPhotoCount = 0;
+
+                for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+                    const page = await pdf.getPage(pageNum);
+
+                    // 1. テキスト抽出
+                    const textContent = await page.getTextContent();
+                    const pageLines = groupTextItemsByLine(textContent.items);
+                    let firstEntryOnPage = null;
+
+                    for (const line of pageLines) {
+                        allLines.push(line);
+                        const match = line.match(headerRegex);
+                        if (match) {
+                            if (currentEntry) extractedEntries.push(currentEntry);
+                            currentEntry = {
+                                date: normalizeDate(match[2]),
+                                rest: match[3],
+                                noteLines: [],
+                                image: null,
+                                pageNum
+                            };
+                            if (!firstEntryOnPage) firstEntryOnPage = currentEntry;
+                        } else if (currentEntry) {
+                            currentEntry.noteLines.push(line);
+                        }
+                    }
+
+                    // 2. ページ内の埋め込み画像を抽出（operatorList経由）
+                    const pageImages = await extractImagesFromPage(page);
+                    if (pageImages.length > 0) {
+                        // 同じページで最初に見つかった記録、なければ直前の記録へ紐づけ
+                        const targetEntry = firstEntryOnPage || currentEntry;
+                        if (targetEntry && !targetEntry.image) {
+                            targetEntry.image = pageImages[0];
+                            extractedPhotoCount++;
+                        }
+                    }
+
+                    // 進捗更新
+                    const pct = Math.round((pageNum / totalPages) * 100);
+                    progressText.textContent = `${pageNum} / ${totalPages} ページ解析中...（写真 ${extractedPhotoCount}枚抽出）`;
+                    progressPct.textContent = `${pct}%`;
+                    progressFill.style.width = `${pct}%`;
+                }
+
+                if (currentEntry) extractedEntries.push(currentEntry);
+
+                // テキストエリアにも結果を反映
+                document.getElementById('paste-area').value = allLines.join('\n');
+
+                if (extractedEntries.length === 0) {
+                    progressText.textContent = `解析完了（該当する記録が見つかりませんでした）`;
+                    showToast('PDFから記録の書式（例: 1)2019/4/1 店名...）が見つかりませんでした', '⚠️');
+                    return;
+                }
+
+                previewCandidates = extractedEntries.map((e, idx) => buildCandidateFromRaw(e, idx));
+                progressText.textContent = `完了！全${totalPages}ページから ${previewCandidates.length}件（写真 ${extractedPhotoCount}枚）を抽出`;
+                renderPreviewList();
+                showToast(`全${totalPages}ページ解析完了！写真${extractedPhotoCount}枚を紐づけました`, '🎉');
+            } catch (err) {
+                console.error(err);
+                progressText.textContent = 'PDFの解析中にエラーが発生しました';
+                showToast('PDFの読み込みに失敗しました。テキストペーストをお試しください。', '⚠️');
+            }
+        }
+
+        function groupTextItemsByLine(items) {
+            const lines = [];
+            let lastY = null;
+            let buf = [];
+            for (const item of items) {
+                const y = Math.round(item.transform[5]);
+                if (lastY !== null && Math.abs(y - lastY) > 6) {
+                    const text = buf.join('').trim();
+                    if (text) lines.push(text);
+                    buf = [];
+                }
+                buf.push(item.str);
+                lastY = y;
+            }
+            if (buf.length) {
+                const text = buf.join('').trim();
+                if (text) lines.push(text);
+            }
+            return lines;
+        }
+
+        // PDFページのoperatorListから主要画像を抽出してJPEG DataURL（長辺800px以下, 品質0.65）に変換
+        async function extractImagesFromPage(page) {
+            const results = [];
+            try {
+                const ops = await page.getOperatorList();
+                const fnArray = ops.fnArray;
+                const argsArray = ops.argsArray;
+
+                for (let i = 0; i < fnArray.length; i++) {
+                    const fn = fnArray[i];
+                    if (
+                        fn === pdfjsLib.OPS.paintImageXObject ||
+                        fn === pdfjsLib.OPS.paintInlineImageXObject
+                    ) {
+                        const imgObj = fn === pdfjsLib.OPS.paintInlineImageXObject
+                            ? argsArray[i][0]
+                            : await getPdfObjectAsync(page.objs, argsArray[i][0]);
+
+                        if (!imgObj || !imgObj.width || !imgObj.height) continue;
+                        // 小さなアイコンや装飾画像を除外（幅・高さ120px以上を対象）
+                        if (imgObj.width < 120 || imgObj.height < 120) continue;
+
+                        const dataUrl = convertPdfImageObjToJpeg(imgObj, 800, 0.65);
+                        if (dataUrl) {
+                            results.push(dataUrl);
+                            break; // 1ページあたり主要な1枚を取得
+                        }
+                    }
+                }
+            } catch (err) {
+                console.warn('画像抽出スキップ:', err);
+            }
+            return results;
+        }
+
+        function getPdfObjectAsync(objs, objName) {
+            return new Promise((resolve) => {
+                try {
+                    objs.get(objName, (data) => resolve(data));
+                } catch {
+                    resolve(null);
+                }
+            });
+        }
+
+        function convertPdfImageObjToJpeg(imgObj, maxDim = 800, quality = 0.65) {
+            try {
+                const srcCanvas = document.createElement('canvas');
+                srcCanvas.width = imgObj.width;
+                srcCanvas.height = imgObj.height;
+                const srcCtx = srcCanvas.getContext('2d');
+
+                if (imgObj.bitmap) {
+                    srcCtx.drawImage(imgObj.bitmap, 0, 0);
+                } else if (imgObj.data) {
+                    const { width, height, data } = imgObj;
+                    const expectedRGBA = width * height * 4;
+                    const expectedRGB = width * height * 3;
+                    const imgData = srcCtx.createImageData(width, height);
+
+                    if (data.length === expectedRGBA) {
+                        imgData.data.set(data);
+                    } else if (data.length === expectedRGB) {
+                        let p = 0;
+                        for (let i = 0; i < data.length; i += 3) {
+                            imgData.data[p++] = data[i];
+                            imgData.data[p++] = data[i + 1];
+                            imgData.data[p++] = data[i + 2];
+                            imgData.data[p++] = 255;
+                        }
+                    } else {
+                        return null;
+                    }
+                    srcCtx.putImageData(imgData, 0, 0);
+                } else {
+                    return null;
+                }
+
+                return compressImageToDataUrl(srcCanvas, maxDim, quality);
+            } catch {
+                return null;
+            }
+        }
+
+        // ============================================================
+        // テキスト直接ペースト解析 & 共通候補ビルダー
+        // ============================================================
+        function parseTextAreaAndPreview() {
+            const text = document.getElementById('paste-area').value;
+            if (!text.trim()) {
+                showToast('テキストを入力またはPDFを読み込んでください', '⚠️');
+                return;
+            }
+
+            const headerRegex = /^(\d+)\)\s*(\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2})\s+(.+)$/;
+            const lines = text.split(/\r?\n/);
+            const rawEntries = [];
+            let current = null;
+
+            for (const rawLine of lines) {
+                const line = rawLine.trim();
+                if (!line || /^\[Page\s+\d+\]$/i.test(line)) continue;
+                const match = line.match(headerRegex);
+                if (match) {
+                    if (current) rawEntries.push(current);
+                    current = { date: normalizeDate(match[2]), rest: match[3], noteLines: [], image: null };
+                } else if (current) {
+                    current.noteLines.push(line);
+                }
+            }
+            if (current) rawEntries.push(current);
+
+            if (rawEntries.length === 0) {
+                showToast('解析できる形式の記録が見つかりませんでした', '⚠️');
+                document.getElementById('preview-panel').classList.add('hidden');
+                return;
+            }
+
+            previewCandidates = rawEntries.map((e, idx) => buildCandidateFromRaw(e, idx));
+            renderPreviewList();
+        }
+
+        function buildCandidateFromRaw(entry, idx) {
+            let rest = entry.rest;
+            let rating = 3.5;
+
+            const starMatch = rest.match(/([★☆]{2,6})\s*(\d(?:\.\d)?)?/);
+            if (starMatch) {
+                rating = starMatch[2] ? parseFloat(starMatch[2]) : (starMatch[1].match(/★/g) || []).length;
+                rest = rest.replace(starMatch[0], '').trim();
+            }
+
+            let shopPart = rest;
+            let area = '';
+            let menu = '';
+            const atIdx = rest.indexOf('@') !== -1 ? rest.indexOf('@') : rest.indexOf('＠');
+            if (atIdx !== -1) {
+                shopPart = rest.slice(0, atIdx).trim();
+                const afterAt = rest.slice(atIdx + 1).trim();
+                const commaIdx = afterAt.search(/[、,]/);
+                if (commaIdx !== -1) {
+                    area = afterAt.slice(0, commaIdx).trim();
+                    menu = afterAt.slice(commaIdx + 1).trim();
+                } else {
+                    area = afterAt;
+                }
+            } else {
+                const commaIdx = rest.search(/[、,]/);
+                if (commaIdx !== -1) {
+                    shopPart = rest.slice(0, commaIdx).trim();
+                    menu = rest.slice(commaIdx + 1).trim();
+                }
+            }
+
+            const shop = cleanShopName(shopPart) || '不明な店舗';
+            const isDup = records.some(r => r.date === entry.date && r.shop === shop);
+            const skipDup = document.getElementById('skip-duplicates').checked;
+
+            return {
+                id: 'imp-' + Date.now() + '-' + idx + '-' + Math.random().toString(36).slice(2, 6),
+                date: entry.date,
+                shop,
+                area,
+                menu,
+                rating: Math.min(5.0, Math.max(1.0, rating)),
+                note: entry.noteLines.join('\n').trim(),
+                image: entry.image || null,
+                createdAt: Date.now() + idx,
+                selected: !(skipDup && isDup),
+                isDup
+            };
+        }
+
+        function renderPreviewList() {
+            const selectedCount = previewCandidates.filter(c => c.selected).length;
+            const photoCount = previewCandidates.filter(c => c.selected && c.image).length;
+            document.getElementById('preview-summary').textContent =
+                `検出: ${previewCandidates.length}件 ／ 登録予定: ${selectedCount}件（うち写真付き ${photoCount}件）`;
+
+            document.getElementById('preview-list').innerHTML = previewCandidates.map((c, i) => `
+                <div class="bg-[#FAF6F0] border border-[#E8DCCB] rounded-xl p-3 flex flex-col sm:flex-row gap-3 items-start ${c.selected ? '' : 'opacity-50'}">
+                    <div class="flex items-center gap-2 shrink-0">
+                        <input type="checkbox" ${c.selected ? 'checked' : ''} onchange="togglePreviewItem(${i}, this.checked)" class="w-4 h-4 accent-emerald-600 cursor-pointer">
+                        ${c.image ? `
+                            <div class="relative w-16 h-16 rounded-lg overflow-hidden border border-[#E8DCCB] bg-white shrink-0">
+                                <img src="${c.image}" alt="抽出写真" class="w-full h-full object-cover">
+                                <button type="button" onclick="removePreviewPhoto(${i})" title="この写真を外す" class="absolute top-0.5 right-0.5 bg-red-600 text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center leading-none">×</button>
+                            </div>
+                        ` : `
+                            <div class="w-16 h-16 rounded-lg border border-dashed border-[#D6C3A5] bg-white/60 flex items-center justify-center text-[10px] text-[#6B5E53] shrink-0">写真なし</div>
+                        `}
+                    </div>
+                    <div class="min-w-0 flex-1 text-xs">
+                        <div class="flex flex-wrap items-center justify-between gap-2 font-bold text-[#2D241E]">
+                            <span>
+                                ${formatDate(c.date)}　${escapeHtml(c.shop)}
+                                ${c.area ? `<span class="text-emerald-700 ml-1">@${escapeHtml(c.area)}</span>` : ''}
+                            </span>
+                            <span class="text-amber-700 font-black">
+                                ${c.isDup ? '<span class="bg-gray-200 text-gray-600 text-[10px] px-1.5 py-0.5 rounded mr-1">重複</span>' : ''}
+                                ★${c.rating.toFixed(1)}
+                            </span>
+                        </div>
+                        ${c.menu ? `<div class="text-[#2D241E] mt-1 font-semibold">🍛 ${escapeHtml(c.menu)}</div>` : ''}
+                        ${c.note ? `<div class="text-[#6B5E53] mt-1 line-clamp-2">${escapeHtml(c.note)}</div>` : ''}
+                    </div>
+                </div>
+            `).join('');
+
+            document.getElementById('preview-panel').classList.remove('hidden');
+        }
+
+        function togglePreviewItem(idx, checked) {
+            if (!previewCandidates[idx]) return;
+            previewCandidates[idx].selected = checked;
+            renderPreviewList();
+        }
+
+        function toggleAllPreviewChecks(checked) {
+            previewCandidates.forEach(c => c.selected = checked);
+            renderPreviewList();
+        }
+
+        function removePreviewPhoto(idx) {
+            if (!previewCandidates[idx]) return;
+            previewCandidates[idx].image = null;
+            renderPreviewList();
+        }
+
+        function clearImportArea() {
+            document.getElementById('paste-area').value = '';
+            document.getElementById('preview-panel').classList.add('hidden');
+            document.getElementById('pdf-progress-wrap').classList.add('hidden');
+            previewCandidates = [];
+        }
+
+        async function commitImport() {
+            const toAdd = previewCandidates
+                .filter(c => c.selected)
+                .map(({ selected, isDup, ...rest }) => rest);
+
+            if (toAdd.length === 0) {
+                showToast('登録する記録が選択されていません', '⚠️');
+                return;
+            }
+
+            try {
+                await dbBulkPut(toAdd);
+                records.push(...toAdd);
+                refreshAll();
+                clearImportArea();
+                showToast(`${toAdd.length}件を一括登録し、通算番号を自動で振り直しました！`, '🎉');
+                switchTab('list');
+            } catch (err) {
+                console.error(err);
+                showToast('一括登録に失敗しました', '⚠️');
+            }
+        }
+
+        // ============================================================
+        // JSONエクスポート / インポート
+        // ============================================================
+        function exportJSON() {
+            const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `curry-log-backup-${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('JSONバックアップをダウンロードしました', '💾');
+        }
+
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (!Array.isArray(data)) throw new Error('配列形式ではありません');
+                    const cleaned = data.map((r, i) => ({
+                        id: r.id || 'json-' + Date.now() + '-' + i,
+                        date: r.date || '',
+                        shop: cleanShopName(r.shop || ''),
+                        area: r.area || '',
+                        menu: r.menu || '',
+                        rating: Number(r.rating) || 3.5,
+                        note: r.note || r.notes || '',
+                        image: r.image || null,
+                        createdAt: r.createdAt || i
+                    }));
+                    await dbClearAndBulkPut(cleaned);
+                    records = cleaned;
+                    refreshAll();
+                    showToast(`${records.length}件のデータを復元しました`, '📂');
+                } catch (err) {
+                    console.error(err);
+                    showToast('JSONファイルの読み込みに失敗しました', '⚠️');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        // ============================================================
+        // ユーティリティ
+        // ============================================================
+        function cleanShopName(str) {
+            return String(str || '')
+                .replace(/[①-⑳㉑-㉟㊱-㊿]+/g, '')
+                .replace(/\s*\(\d+回目\)\s*$/, '')
+                .trim();
+        }
+
+        function normalizeDate(dateStr) {
+            const m = String(dateStr).match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+            if (!m) return '';
+            return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+        }
+
+        function formatDate(d) {
+            return d ? d.replace(/-/g, '/') : '日付不明';
+        }
+
+        function renderStars(rating) {
+            const full = Math.round(Number(rating) || 0);
+            return '★'.repeat(Math.min(5, Math.max(0, full))) + '☆'.repeat(Math.max(0, 5 - full));
+        }
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        let toastTimer = null;
+        function showToast(msg, icon = '✅') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-icon').textContent = icon;
+            document.getElementById('toast-msg').textContent = msg;
+            toast.classList.remove('hidden');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.add('hidden'), 3600);
+        }
+    </script>
+</body>
+</html>
