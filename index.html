@@ -912,7 +912,7 @@
                 <article class="bg-white border border-[#E8DCCB] rounded-2xl overflow-hidden shadow-sm hover:shadow-md hover:border-amber-400 transition flex flex-col">
                     ${r.image ? `
                         <div class="relative h-44 bg-[#FFF8EB] overflow-hidden cursor-pointer group" onclick="openLightbox('${escapeHtml(r.id)}')">
-                            <img src="${escapeHtml(r.image)}" alt="${escapeHtml(r.shop)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                            <img src="${escapeHtml(formatDriveImageUrl(r.image))}" alt="${escapeHtml(r.shop)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
                             <span class="absolute right-2 bottom-2 bg-[#2D241E]/75 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">🔍 拡大</span>
                         </div>
                     ` : ''}
@@ -1218,7 +1218,7 @@
         function openLightbox(id) {
             const rec = records.find(r => r.id === id);
             if (!rec || !rec.image) return;
-            document.getElementById('lightbox-img').src = rec.image;
+            document.getElementById('lightbox-img').src = formatDriveImageUrl(rec.image);
             document.getElementById('lightbox-caption').textContent = `${formatDate(rec.date)} ${rec.shop}`;
             document.getElementById('lightbox-modal').classList.remove('hidden');
         }
@@ -1748,6 +1748,20 @@
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
+        }
+
+        // Googleドライブの画像URLをブラウザ表示用のサムネイルURLに自動変換
+        function formatDriveImageUrl(url) {
+            if (!url) return '';
+            const str = String(url).trim();
+            // Base64画像ならそのまま返す
+            if (str.startsWith('data:')) return str;
+            // GoogleドライブのURLからファイルIDを抽出してサムネイルURLに変換
+            const match = str.match(/[?&]id=([^&]+)/) || str.match(/\/d\/([^/]+)/);
+            if (match && str.includes('drive.google.com')) {
+                return `https://drive.google.com/thumbnail?id=${match[1]}&sz=w800`;
+            }
+            return str;
         }
 
         let toastTimer = null;
